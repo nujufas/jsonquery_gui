@@ -53,11 +53,23 @@ What their buttons copy starts it the way JsonQuery was installed:
 | Homebrew | `…/bin/jsonquery-mcp`, Homebrew's link to it, which an upgrade does not move |
 | An AppImage | the AppImage itself, with `mcp` first: it then starts the program inside |
 | The Snap Store | `/snap/bin/jsonquery-gui.jsonquery-mcp`, the snap's command for it |
-| The Microsoft Store | `%LOCALAPPDATA%\Microsoft\WindowsApps\jsonquery-mcp.exe`, the package's command for it, which an update does not move |
+| The Microsoft Store | `%USERPROFILE%\.jsonquery\jsonquery-mcp.exe`, your own copy (below), which an update does not move |
 
 Copy it again after you move the app or the AppImage, or after an upgrade puts the app in a folder of
-its new version. The buttons are greyed out when `jsonquery-mcp` is not beside the app, as in a build
-of the app alone (`cargo build -p jsonquery_gui`).
+its new version.
+
+**The Microsoft Store's version has no `jsonquery-mcp`** (its package can hold only the app), and a
+build of the app alone (`cargo build -p jsonquery_gui`) has none either. The panel then has a row for
+it under the buttons: **Download** opens this version's download of it on GitHub,
+`jsonquery-mcp-<version>-windows-x86_64.zip`, and **Install…** takes that zip as it is (or the program
+itself). JsonQuery checks that it is `jsonquery-mcp`, and puts it beside `mcp.json`, in `.jsonquery` of
+your home; the Claude Desktop and QuickAI buttons, greyed out until then, copy that path.
+
+The program answers the list of tools itself, from its own version, so it should be the app's: when
+JsonQuery is updated, the row shows the copy's version in the warning colour, and so does the plug in
+the status bar. Download the new version's and Install… it: it takes the place of the old copy (one
+an assistant is running is moved aside, and goes at the next install), and what Claude Desktop and
+QuickAI were given stays the same.
 
 ### Claude Code
 

@@ -2025,6 +2025,7 @@ dependencies = [
  "eframe",
  "egui",
  "egui_extras",
+ "flate2",
  "jsonquery-core",
  "jsonquery-mcp",
  "jsonquery-query",

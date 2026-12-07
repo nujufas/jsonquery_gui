@@ -16,7 +16,7 @@ mod settings;
 mod tests;
 
 use std::io;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, Weak};
 
 use jsonquery_mcp::{url_of, Access, Config, Server, PAGE_SIZES, SERVER_NAME};
@@ -175,6 +175,45 @@ pub(super) struct Link {
     asks: ask::Asks,
     /// Where the status bar's button is (for the layout tests: it has no text to find).
     button_rect: Option<egui::Rect>,
+    /// `jsonquery-mcp` installed in the settings' folder, as last looked for, and when
+    /// (egui's clock): for a build without it beside the app.
+    downloaded: Option<(f64, Option<bridge::Bridge>)>,
+    /// The version that copy said it is, for the file as it was (its time and size).
+    installed_version: Option<(Option<std::time::SystemTime>, u64, Result<String, String>)>,
+    /// What the last Install… did (the version it put in place, or why not), and when.
+    install_note: Option<(Result<String, String>, f64)>,
+}
+
+/// This app's version, which the `jsonquery-mcp` it starts should have too: that program
+/// answers the assistant's list of tools itself, from its own.
+const VERSION: &str = env!("CARGO_PKG_VERSION");
+
+/// How long "Installed" is said, in seconds.
+const INSTALLED_SECS: f64 = 6.0;
+
+/// Where `jsonquery-mcp` is for this app.
+enum BridgeState {
+    /// Beside the app, or the package's command for it: always this version.
+    Beside(bridge::Bridge),
+    /// The user's copy in the settings' folder, and the version it said (or why none).
+    Installed(bridge::Bridge, Result<String, String>),
+    /// Nowhere yet.
+    Missing,
+}
+
+impl BridgeState {
+    fn bridge(&self) -> Option<&bridge::Bridge> {
+        match self {
+            BridgeState::Beside(b) | BridgeState::Installed(b, _) => Some(b),
+            BridgeState::Missing => None,
+        }
+    }
+
+    /// The user's copy is there but not this version's (or does not run): a newer app
+    /// came, and its own is to be downloaded and installed.
+    fn outdated(&self) -> bool {
+        matches!(self, BridgeState::Installed(_, version) if version.as_deref() != Ok(VERSION))
+    }
 }
 
 impl Link {
@@ -285,6 +324,7 @@ impl Link {
     /// while the assistant's call runs comes after the plug, at its left, and so moves
     /// nothing.
     pub(super) fn button(&mut self, ui: &mut egui::Ui, limits: FileLimits) {
+        let outdated = self.bridge_state(ui.input(|i| i.time)).outdated();
         let status = self.server.as_ref().map(Server::status);
         let busy = status.as_ref().is_some_and(|status| status.running > 0);
         let working = status
@@ -303,6 +343,11 @@ impl Link {
                 "MCP server — lets an AI assistant work with the app\nClick to set it up".to_owned()
             }
         };
+        let tip = if outdated && working.is_none() {
+            format!("MCP server — jsonquery-mcp is not this version's ({VERSION})\nClick to download and install it")
+        } else {
+            tip
+        };
         // A small button the size of the others' glyphs, the icon painted in it in the
         // colour the button gives its text: green while an assistant works with the app,
         // grey otherwise, whether the server is on or not.
@@ -314,6 +359,8 @@ impl Link {
         if let Some(rect) = atoms.rect(id) {
             let color = if working.is_some() {
                 ON_COLOR
+            } else if outdated {
+                ui.visuals().warn_fg_color
             } else {
                 ui.style().interact(&atoms.response).text_color()
             };
@@ -453,7 +500,8 @@ impl Link {
                 });
                 ui.end_row();
 
-                let bridge = bridge::bridge();
+                let state = self.bridge_state(now);
+                let bridge = state.bridge().cloned();
                 for (row, clients) in CLIENTS.iter().enumerate() {
                     ui.label(if row == 0 { "Add to" } else { "" });
                     ui.horizontal(|ui| {
@@ -463,12 +511,13 @@ impl Link {
                             let button = if usable {
                                 button.on_hover_text(client.tip)
                             } else {
-                                button.on_disabled_hover_text(
-                                    "jsonquery-mcp is not beside JsonQuery\nThe tar.gz and the zip of each release have it",
-                                )
+                                button.on_disabled_hover_text(format!(
+                                    "{} — needs jsonquery-mcp\nDownload it below, then Install… it",
+                                    client.name
+                                ))
                             };
                             if button.clicked() {
-                                ui.ctx().copy_text(self.configuration(client.name, bridge));
+                                ui.ctx().copy_text(self.configuration(client.name, bridge.as_ref()));
                                 self.copied = Some((client.name, now));
                             }
                         }
@@ -484,6 +533,14 @@ impl Link {
                             }
                         }
                     });
+                    ui.end_row();
+                }
+                // A build without jsonquery-mcp beside it (the Microsoft Store's): the
+                // user's own copy, installed from its download. The row is there for the
+                // whole run: whether the program is beside the app does not change.
+                if !matches!(state, BridgeState::Beside(_)) {
+                    ui.label("");
+                    ui.horizontal(|ui| self.bridge_row(ui, &state, now));
                     ui.end_row();
                 }
             });
@@ -583,6 +640,95 @@ impl Link {
 
     /// What adds the server to the assistant `name` (one of the panel's buttons);
     /// `bridge` starts `jsonquery-mcp`, for those that start it themselves.
+    /// Where `jsonquery-mcp` is: beside the app, else the user's copy (with its version).
+    fn bridge_state(&mut self, now: f64) -> BridgeState {
+        if let Some(beside) = bridge::bridge() {
+            return BridgeState::Beside(beside.clone());
+        }
+        match self.downloaded_bridge(now) {
+            Some(installed) => {
+                let version = self.installed_version(&installed.command);
+                BridgeState::Installed(installed, version)
+            }
+            None => BridgeState::Missing,
+        }
+    }
+
+    /// What `program` says its version is, asked again only when the file changed.
+    fn installed_version(&mut self, program: &Path) -> Result<String, String> {
+        let meta = std::fs::metadata(program).ok();
+        let (time, size) = (meta.as_ref().and_then(|m| m.modified().ok()), meta.map_or(0, |m| m.len()));
+        match &self.installed_version {
+            Some((t, s, version)) if *t == time && *s == size => version.clone(),
+            _ => {
+                let version = bridge::version_of(program);
+                self.installed_version = Some((time, size, version.clone()));
+                version
+            }
+        }
+    }
+
+    /// The row of a build without `jsonquery-mcp` beside it: the user's copy and its
+    /// version, where to download this version's, and Install… for what was downloaded.
+    fn bridge_row(&mut self, ui: &mut egui::Ui, state: &BridgeState, now: f64) {
+        let note = self.install_note.as_ref().filter(|(result, at)| result.is_err() || now - at < INSTALLED_SECS);
+        match (note, state) {
+            (Some((Ok(version), at)), _) => {
+                ui.weak(format!("✔ Installed jsonquery-mcp {version}"));
+                ui.ctx().request_repaint_after(std::time::Duration::from_secs_f64(INSTALLED_SECS - (now - at)));
+            }
+            (Some((Err(why), _)), _) => {
+                let text = egui::RichText::new("✖ Not installed").color(crate::tools::ERROR_COLOR);
+                ui.label(text).on_hover_text(why.as_str());
+            }
+            (None, BridgeState::Installed(_, Ok(version))) if version == VERSION => {
+                ui.weak(format!("jsonquery-mcp {version}"))
+                    .on_hover_text("jsonquery-mcp — installed beside mcp.json\nThe same version as JsonQuery");
+            }
+            (None, BridgeState::Installed(_, Ok(version))) => {
+                ui.colored_label(ui.visuals().warn_fg_color, format!("jsonquery-mcp {version}"))
+                    .on_hover_text(format!(
+                        "jsonquery-mcp — {version}, JsonQuery is {VERSION}\nDownload this version's, then Install… it"
+                    ));
+            }
+            (None, BridgeState::Installed(_, Err(why))) => {
+                ui.colored_label(crate::tools::ERROR_COLOR, "jsonquery-mcp")
+                    .on_hover_text(format!("jsonquery-mcp — {why}\nDownload it again, then Install… it"));
+            }
+            (None, _) => {
+                ui.weak("jsonquery-mcp")
+                    .on_hover_text("jsonquery-mcp — for Claude Desktop and QuickAI\nDownload it, then Install… the zip");
+            }
+        }
+        ui.hyperlink_to("Download", bridge::download_url()).on_hover_text(format!(
+            "Download — jsonquery-mcp {VERSION}, from GitHub\nThen Install… the zip: no need to unzip it"
+        ));
+        let folder = self.file.as_deref().and_then(Path::parent).map(Path::to_owned);
+        let install = ui
+            .add_enabled(folder.is_some(), egui::Button::new("Install…").small())
+            .on_hover_text("Install… — the downloaded zip, or jsonquery-mcp itself\nIt goes beside mcp.json: what assistants were given stays");
+        if let (true, Some(folder)) = (install.clicked(), folder) {
+            let mut dialog = rfd::FileDialog::new().set_title("Install jsonquery-mcp");
+            if cfg!(windows) {
+                dialog = dialog.add_filter("jsonquery-mcp", &["zip", "exe"]);
+            }
+            if let Some(picked) = dialog.pick_file() {
+                self.install_note = Some((bridge::install(&picked, &folder), now));
+                self.downloaded = None;
+                self.installed_version = None;
+            }
+        }
+    }
+
+    /// [`bridge::downloaded`] in the settings' folder, looked for at most once a second.
+    fn downloaded_bridge(&mut self, now: f64) -> Option<bridge::Bridge> {
+        let folder = self.file.as_deref()?.parent()?.to_owned();
+        if !matches!(self.downloaded, Some((at, _)) if (0.0..1.0).contains(&(now - at))) {
+            self.downloaded = Some((now, bridge::downloaded(&folder)));
+        }
+        self.downloaded.as_ref()?.1.clone()
+    }
+
     fn configuration(&self, name: &str, bridge: Option<&bridge::Bridge>) -> String {
         let url = self.url();
         let bearer = format!("Bearer {}", self.settings.token);

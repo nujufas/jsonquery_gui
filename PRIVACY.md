@@ -1,6 +1,6 @@
 # Privacy policy: jsonquery gui
 
-_Last updated: 2026-11-11_
+_Last updated: 2026-12-06_
 
 jsonquery gui ("the app") is a desktop program for browsing and querying JSON files on your own
 computer. This policy covers the app however you install it: the Microsoft Store, GitHub Releases,
@@ -59,8 +59,7 @@ through do their own data collection, independent of anything the app does — s
 
 The app can also act as a [Model Context Protocol](https://modelcontextprotocol.io) server for an
 AI assistant you choose, such as Claude Code, Claude Desktop, VS Code or QuickAI. See
-[docs/mcp.md](docs/mcp.md). The builds with **_nomcp** in their name (downloads of the GitHub
-release) do not have it.
+[docs/mcp.md](docs/mcp.md). A build of the app made without it does not have it.
 
 - **Off until you start it.** The server runs only after you start it with the 🔌 in the status bar
   (or tick **Start it with JsonQuery**), and only while the app runs. It listens on `127.0.0.1`, so
