@@ -8,6 +8,10 @@ on your own computer, such as [QuickAI](#ai-assistants-mcp) — can work with wh
 the app has open, through its MCP server. Built in Rust with
 [egui](https://github.com/emilk/egui)/[eframe](https://github.com/emilk/egui).
 
+**Try it in your browser, no install:** [jsonquery.dev](https://jsonquery.dev) runs the same engine as a web playground.
+
+**Get the app:** [GitHub Releases](https://github.com/nujufas/jsonquery_gui/releases) (Windows, Linux) · [Snap Store](https://snapcraft.io/jsonquery-gui) · [Scoop](#scoop-windows) · [Homebrew](#homebrew-linux)
+
 <img src="docs/images/screenshot.png" width="800" alt="jsonquery: a multi-line jq query that filters, groups and reshapes a list of users, every step of it tinted, with the source and the results side by side">
 
 ## Features
