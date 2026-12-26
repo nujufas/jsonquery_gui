@@ -112,7 +112,7 @@ the app has open, through its MCP server. Built in Rust with
   search.
 - **Right-click row menus** — copy a node's path or its JSON to the
   clipboard, search from that scope, save just that node to a file, or
-  expand a whole subtree at once.
+  expand a whole subtree at once (**Expand All**, up to 10,000 rows).
 - **Right-click Cut, Copy and Paste** — every box you can type in (the
   query, the Source field, the paste area, the boxes of the Tools, a line
   of Diff being typed over) has a right-click menu of Cut, Copy, Paste and
@@ -338,10 +338,13 @@ plain string — or edit the schema's text itself.
   [Known issues](docs/known-issues.md) lists them, each with an example and, where
   there is one, a way round; the ⓘ window has the same list under **Known
   issues**, and opens wider to show it.
-- **Drag-and-drop doesn't work on native Wayland** — a gap in
+- **Drag-and-drop doesn't work on native Wayland** — the
+  app is built with version 0.30 of
   [`winit`](https://github.com/rust-windowing/winit) (`eframe`'s windowing
-  library), which only implements OS-level file drop on Windows, macOS, and
-  X11 ([rust-windowing/winit#1881](https://github.com/rust-windowing/winit/issues/1881)).
+  library), which takes dropped files only on Windows, macOS and X11. `winit`
+  has since added it for Wayland
+  ([rust-windowing/winit#1881](https://github.com/rust-windowing/winit/issues/1881)),
+  but not in a 0.30 release yet, so the app can't use it so far.
   The **Source** field (and its **…** file picker), the Tools window's **Add
   files…** and **Open file…** buttons and pasting all work fine everywhere.
   Workaround: run under XWayland instead, one click away once it is set up;
@@ -380,8 +383,8 @@ brew tap nujufas/jsonquery-gui
 brew install jsonquery-gui
 ```
 
-macOS builds aren't published yet, so the tap is Linux-only for now. If
-Homebrew refuses the formula as an untrusted tap, run
+The tap is Linux-only for now; for a Mac, see
+[Download a build](#download-a-build). If Homebrew refuses the formula as an untrusted tap, run
 `brew trust nujufas/jsonquery-gui` first.
 
 ### Snap (Linux)
@@ -412,7 +415,11 @@ it runs.
 ### Download a build
 
 Prebuilt Linux and Windows binaries are attached to each
-[GitHub Release](https://github.com/nujufas/jsonquery_gui/releases). An AUR
+[GitHub Release](https://github.com/nujufas/jsonquery_gui/releases). For macOS
+the latest builds are those of
+[0.5.2](https://github.com/nujufas/jsonquery_gui/releases/tag/v0.5.2) (Apple
+silicon and Intel; not signed, so its notes say how to open one the first time);
+for a newer version, build it from source. An AUR
 package (`jsonquery-gui-bin`) is also available for Arch-based distros. To
 build the app yourself, see [Build from source](#build-from-source) below.
 

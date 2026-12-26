@@ -10,8 +10,9 @@
 
 use eframe::egui;
 use jsonquery_core::{
-    flatten_grouped, flatten_visible, groups_containing, new_expanded_at_root, path_string,
-    ExpandState, GroupSpan, GroupState, NodePath, PathSegment, RowInfo, ValueKind, ValueView,
+    expand_subtree, flatten_grouped, flatten_visible, groups_containing, new_expanded_at_root,
+    path_string, resolve, ExpandState, GroupSpan, GroupState, NodePath, PathSegment, RowInfo,
+    ValueKind, ValueView,
 };
 
 /// What a row's right-click menu asked the owning `App` to do — resolving
@@ -29,13 +30,22 @@ pub enum RowAction {
     /// "Search…" was chosen from a row's context menu — open a find dialog
     /// that searches the whole tree, not just this row.
     OpenSearch,
+    /// "Expand All" was chosen, and the tree has done it: `complete` is false
+    /// when some of it stayed closed for being over `EXPAND_ALL_ROWS`.
+    Expanded { complete: bool },
 }
 
-/// What a click on a row's arrow opens or closes: a node, or a run of the
-/// children of one.
+/// How many rows "Expand All" opens at the most. Each one is made again
+/// whenever the tree changes, and no one scrolls through more.
+pub const EXPAND_ALL_ROWS: usize = 10_000;
+
+/// What a click on a row's arrow, or "Expand All" in its menu, opens or
+/// closes: a node, or a run of the children of one.
 enum Toggle {
     Node(NodePath),
     Group(NodePath, GroupSpan),
+    /// "Expand All": the node and everything in it.
+    All(NodePath),
 }
 
 pub struct TreeView {
@@ -227,6 +237,19 @@ impl TreeView {
                 }
                 self.dirty = true;
             }
+            Some(Toggle::All(path)) => {
+                if let Some(value) = resolve(root, &path) {
+                    let complete = expand_subtree(
+                        value,
+                        &path,
+                        self.group_long_lists,
+                        EXPAND_ALL_ROWS,
+                        &mut self.expand,
+                    );
+                    self.dirty = true;
+                    action = Some(RowAction::Expanded { complete });
+                }
+            }
             None => {}
         }
 
@@ -384,6 +407,10 @@ fn sense_row(
         }
         if ui.button("Search…").clicked() {
             action = Some(RowAction::OpenSearch);
+            ui.close();
+        }
+        if row.group.is_none() && row.child_count > 0 && ui.button("Expand All").clicked() {
+            *toggled = Some(Toggle::All(row.path.clone()));
             ui.close();
         }
     });

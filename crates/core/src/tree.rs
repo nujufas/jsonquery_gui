@@ -8,7 +8,7 @@
 //! per frame; per-frame cost in the GUI is bounded by viewport height, not by
 //! how many rows are in this list.
 
-use std::collections::HashSet;
+use std::collections::{HashSet, VecDeque};
 
 use regex::Regex;
 use serde_json::{Map, Value};
@@ -255,6 +255,57 @@ fn push_children<V: ValueView>(
         push_node(child, Some(child_key), path, depth, expand, groups, out);
         path.pop();
     }
+}
+
+/// Expand the container `value`, which is at `path`, and the containers in it,
+/// level by level, for "Expand All". `value` itself is always expanded; one
+/// inside it only while the rows that opens are within `max_rows` in all, so
+/// that a big document can't be turned into millions of rows, and a container
+/// too big for what is left stays closed. Returns whether everything was
+/// expanded.
+///
+/// With `grouped` (see [`flatten_grouped`]) a container of more than
+/// [`GROUP_LIMIT`] children shows its runs, which stay closed: what is in them
+/// is not looked at, and doesn't count as left out.
+pub fn expand_subtree<V: ValueView>(
+    value: V,
+    path: &[PathSegment],
+    grouped: bool,
+    max_rows: usize,
+    expand: &mut ExpandState,
+) -> bool {
+    let mut complete = true;
+    let mut rows = 0usize;
+    let mut queue = VecDeque::from([(path.to_vec(), value)]);
+    while let Some((path, value)) = queue.pop_front() {
+        let count = value.child_count();
+        let run = if grouped { group_size(count) } else { None };
+        let opens = run.map_or(count, |size| count.div_ceil(size));
+        // (Nothing is counted yet only for the first, the one asked for.)
+        if rows > 0 && rows + opens > max_rows {
+            complete = false;
+            continue;
+        }
+        rows += opens;
+        if run.is_none() {
+            for (key, child) in value.iter_children() {
+                if !child.kind().is_container() || child.child_count() == 0 {
+                    continue;
+                }
+                // Each one opens a row at least: with no room left, the rest
+                // needn't be looked at.
+                if rows >= max_rows {
+                    complete = false;
+                    break;
+                }
+                let mut child_path = path.clone();
+                child_path.push(key.expect("iter_children yields a key/index for every child"));
+                queue.push_back((child_path, child));
+            }
+        }
+        expand.insert(path);
+    }
+    complete
 }
 
 /// Which runs have to be open for the node at `path` to be shown by
@@ -973,6 +1024,60 @@ mod tests {
         ] {
             assert_eq!(group_size(count), size, "{count} children");
         }
+    }
+
+    #[test]
+    fn expand_subtree_opens_everything_below_a_node_and_nothing_beside_it() {
+        let v = json!({"a": {"b": [1, {"c": {"d": 2}}], "e": {}}, "f": {"g": 1}});
+        let key = |k: &str| PathSegment::Key(k.to_string());
+        let mut expand = new_expanded_at_root();
+        assert!(expand_subtree(
+            &v["a"],
+            &[key("a")],
+            false,
+            100,
+            &mut expand
+        ));
+        // Root, a, b, 1, {c}, c, d, e, and f, still closed.
+        let rows = flatten_visible(&v, &expand);
+        assert_eq!(rows.len(), 9);
+        assert!(!expand.contains(&vec![key("f")]));
+        assert!(expand.contains(&vec![key("a"), key("b"), PathSegment::Index(1), key("c")]));
+    }
+
+    #[test]
+    fn expand_subtree_stops_at_its_limit_and_says_so() {
+        // 100 records of 3 fields: 100 rows, and 3 more for each one opened.
+        let v = Value::Array(vec![json!({"x": 1, "y": 2, "z": 3}); 100]);
+        let mut expand = ExpandState::new();
+        assert!(expand_subtree(&v, &[], false, 400, &mut expand));
+        assert_eq!(flatten_visible(&v, &expand).len(), 1 + 400);
+
+        let mut expand = ExpandState::new();
+        assert!(!expand_subtree(&v, &[], false, 399, &mut expand));
+        assert_eq!(flatten_visible(&v, &expand).len(), 1 + 397);
+
+        // The node asked for opens whatever its size, and only it.
+        let mut expand = ExpandState::new();
+        assert!(!expand_subtree(&v, &[], false, 10, &mut expand));
+        assert_eq!(flatten_visible(&v, &expand).len(), 1 + 100);
+
+        // One too big for what is left doesn't keep the small ones closed.
+        let v = json!([nulls(50), {"x": 1}]);
+        let mut expand = ExpandState::new();
+        assert!(!expand_subtree(&v, &[], false, 10, &mut expand));
+        assert!(!expand.contains(&vec![PathSegment::Index(0)]));
+        assert!(expand.contains(&vec![PathSegment::Index(1)]));
+    }
+
+    #[test]
+    fn expand_subtree_leaves_the_runs_of_a_long_list_closed() {
+        let v = json!({"long": vec![json!({"x": 1}); 2_500], "short": [1]});
+        let mut expand = ExpandState::new();
+        assert!(expand_subtree(&v, &[], true, 100, &mut expand));
+        // Root, long, its three runs, short, 1.
+        let rows = flatten_grouped(&v, &expand, &GroupState::new());
+        assert_eq!(rows.len(), 7);
     }
 
     #[test]

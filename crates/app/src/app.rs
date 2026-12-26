@@ -22,7 +22,7 @@ use crate::settings::{Settings, Store, WorkspaceView, DEFAULT_WINDOW, MIN_WINDOW
 use crate::settings_window::SettingsWindow;
 use crate::text_menu;
 use crate::tools::{self, Place, Tools};
-use crate::tree_view::{RowAction, TreeView};
+use crate::tree_view::{RowAction, TreeView, EXPAND_ALL_ROWS};
 use crate::tutorial::{self, Tutorial};
 use crate::worker::{self, Command, CopyTarget, Event, SearchRoot};
 use crate::workspace_pane::{self, WorkspacePane};
@@ -1087,6 +1087,12 @@ impl App {
         });
     }
 
+    /// Say in the status bar when "Expand All" left some of it closed.
+    fn note_expanded(&mut self, complete: bool) {
+        self.find_message = (!complete)
+            .then(|| format!("Expanded up to {EXPAND_ALL_ROWS} rows; the rest is still closed."));
+    }
+
     /// "Find in Source": work out where the results row at `node_path` came
     /// from in the loaded source document (`jsonquery_core::locate`). One
     /// exact hit is expanded/scrolled/highlighted there; several — or a
@@ -1559,6 +1565,10 @@ impl App {
         // the source tree isn't affected, but discarding both is simpler
         // and correct either way.
         self.invalidate_search();
+
+        // Nor is what was said of a row of them ("Not found in source.", or how
+        // much "Expand All" opened) true of the new ones.
+        self.find_message = None;
 
         self.results = Value::Array(Vec::new());
         self.results_tree.reset();
@@ -2903,6 +2913,7 @@ impl App {
                         RowAction::Copy(node_path) => self.copy_results_node(node_path),
                         RowAction::FindInSource(node_path) => self.navigate_to_source(&node_path),
                         RowAction::OpenSearch => self.open_search_dialog(PanelKind::Results),
+                        RowAction::Expanded { complete } => self.note_expanded(complete),
                     }
                 }
             }
@@ -4123,6 +4134,7 @@ impl App {
                                 RowAction::Save(node_path) => self.save_source_node(node_path),
                                 RowAction::Copy(node_path) => self.copy_source_node(node_path),
                                 RowAction::OpenSearch => self.open_search_dialog(PanelKind::Source),
+                                RowAction::Expanded { complete } => self.note_expanded(complete),
                                 RowAction::FindInSource(_) => {}
                             }
                         }

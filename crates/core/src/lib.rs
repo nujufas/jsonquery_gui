@@ -12,8 +12,8 @@ pub use document::{
 };
 pub use duplicates::{DuplicateKeys, Repeated};
 pub use tree::{
-    flatten_grouped, flatten_visible, group_size, groups_containing, locate, new_expanded_at_root,
-    path_string, pretty_print_bounded, resolve, search, ExpandState, GroupSpan, GroupState,
-    NodePath, PathSegment, RowInfo, SourceMatches, ValueKind, GROUP_LIMIT,
+    expand_subtree, flatten_grouped, flatten_visible, group_size, groups_containing, locate,
+    new_expanded_at_root, path_string, pretty_print_bounded, resolve, search, ExpandState,
+    GroupSpan, GroupState, NodePath, PathSegment, RowInfo, SourceMatches, ValueKind, GROUP_LIMIT,
 };
 pub use view::ValueView;

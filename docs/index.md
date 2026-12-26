@@ -48,7 +48,6 @@ scroll."* That's the gap this project fills.
 ## Non-goals
 
 - Editing JSON in place (this is a viewer + query tool, not an editor).
-- Schema validation / linting.
 - Multiple files open at once, tabs, or session management.
 - Remote or cloud-hosted files, beyond a plain HTTP(S) URL load.
 - Other formats (YAML, CSV) as *input* — pure JSON in. NDJSON (one JSON value
