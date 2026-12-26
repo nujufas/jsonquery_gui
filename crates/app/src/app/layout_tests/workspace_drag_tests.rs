@@ -865,7 +865,7 @@ fn a_move_by_dragging_leaves_the_rest_of_the_window_alone() {
     );
     assert_eq!(
         h.app.settings.interface.workspace,
-        crate::settings::WorkspaceView::Open
+        crate::settings::PaneView::Open
     );
     forget_settings(&file);
 }

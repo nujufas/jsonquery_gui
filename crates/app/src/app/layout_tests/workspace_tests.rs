@@ -5,7 +5,7 @@
 //! settings.
 
 use super::*;
-use crate::settings::WorkspaceView;
+use crate::settings::PaneView;
 use crate::workspace::{sha256_hex, Group};
 use crate::workspace_pane::{button_id, Action};
 use std::path::{Path, PathBuf};
@@ -198,7 +198,7 @@ fn a_button_in_the_status_bar_shows_the_pane_and_hides_it_again_and_moves_nothin
     assert!((at.y - bar.center().y).abs() < 6.0, "in the status bar");
 
     h.click(at.x, at.y);
-    assert_eq!(h.app.settings.interface.workspace, WorkspaceView::Open);
+    assert_eq!(h.app.settings.interface.workspace, PaneView::Open);
     assert!(is_drawn(&h, "Workspace"));
     assert_eq!(rect_of(&h, "⚙"), gear, "the ⚙ did not move");
     assert!(
@@ -207,7 +207,7 @@ fn a_button_in_the_status_bar_shows_the_pane_and_hides_it_again_and_moves_nothin
     );
 
     h.click(at.x, at.y);
-    assert_eq!(h.app.settings.interface.workspace, WorkspaceView::Hidden);
+    assert_eq!(h.app.settings.interface.workspace, PaneView::Hidden);
     assert!(!is_drawn(&h, "Workspace"));
     assert!(h.panel("workspace_rail").is_none());
     forget_settings(&file);
@@ -319,7 +319,7 @@ fn how_much_of_the_pane_is_shown_is_kept_and_the_pane_opens_as_it_was_left() {
     assert!(h.panel("workspace_rail").is_some());
     click_button(&mut h, "unfold");
     assert!(is_drawn(&h, "Workspace"));
-    assert_eq!(h.app.settings.interface.workspace, WorkspaceView::Open);
+    assert_eq!(h.app.settings.interface.workspace, PaneView::Open);
     forget_settings(&file);
 }
 
@@ -1415,7 +1415,7 @@ fn save_schema_on_the_validate_page_shows_the_pane_and_opens_the_window_that_sav
     // Nothing to keep in an empty box: the button does nothing.
     press(&mut h, "Save schema…");
     assert!(!is_drawn(&h, "Save in the workspace"));
-    assert_eq!(h.app.settings.interface.workspace, WorkspaceView::Hidden);
+    assert_eq!(h.app.settings.interface.workspace, PaneView::Hidden);
 
     h.app
         .tools
@@ -1426,7 +1426,7 @@ fn save_schema_on_the_validate_page_shows_the_pane_and_opens_the_window_that_sav
     press(&mut h, "Save schema…");
     assert_eq!(
         h.app.settings.interface.workspace,
-        WorkspaceView::Open,
+        PaneView::Open,
         "the pane is shown"
     );
     assert!(is_drawn(&h, "Save in the workspace"), "{:?}", h.texts());
@@ -1451,7 +1451,7 @@ fn saved_schemas_shows_the_pane_with_the_schemas_of_the_workspace_and_nothing_el
     dock_tools(&mut h, Tool::Validate);
     assert!(!is_drawn(&h, "Workspace"));
     press(&mut h, "Saved schemas…");
-    assert_eq!(h.app.settings.interface.workspace, WorkspaceView::Open);
+    assert_eq!(h.app.settings.interface.workspace, PaneView::Open);
     assert_eq!(h.app.workspace_pane.group(), Group::Schemas);
     assert!(is_drawn(&h, "orders") && !is_drawn(&h, "scratch") && !is_drawn(&h, "bump"));
     // Picked there, it goes in the box of the page.

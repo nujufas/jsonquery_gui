@@ -18,12 +18,13 @@ use jsonquery_query::schema::{self, Problem, MAX_PROBLEMS};
 
 use super::jobs::{Job, Validated};
 use super::operand::{deliver, dropped_files, stacked, Operand};
+use super::past::PastInput;
 use super::shared::{Env, Run};
 use super::widgets::{
     command_bar, halves, header, result_area, row_background, run_button, tint, PathColumn, Tint,
     RIGHT_MIN, ROW_HEIGHT,
 };
-use super::{Request, Tool};
+use super::{PageSetting, Request, Tool};
 
 pub(super) struct Validate {
     document: Operand,
@@ -132,6 +133,27 @@ impl Validate {
         } else {
             None
         }
+    }
+
+    /// How the page is set, for the history.
+    pub(super) fn setting(&self) -> PageSetting {
+        PageSetting::Validate {
+            check_formats: self.check_formats,
+        }
+    }
+
+    /// The page as it was when it ran before, from the history; and, with `run`, run.
+    pub(super) fn open_past(
+        &mut self,
+        check_formats: bool,
+        inputs: &[PastInput],
+        run: bool,
+    ) -> Option<Request> {
+        self.document.put_back(inputs.first());
+        self.schema.put_back(inputs.get(1));
+        self.check_formats = check_formats;
+        self.changed();
+        run.then(|| self.start()).flatten()
     }
 
     /// The answer to a [`Request::Job`] for this page.

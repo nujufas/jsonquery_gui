@@ -22,12 +22,13 @@ use std::path::{Path, PathBuf};
 use eframe::egui::{self, Align, Layout, RichText};
 use jsonquery_query::merge::{self, PRESETS};
 
+use super::past::{PastInput, PastRun};
 use super::shared::{Env, Run};
 use super::widgets::{
     command_bar, file_name, halves, header, preview_box, result_area, row_background, run_button,
     text_box, RIGHT_MIN, ROW_HEIGHT,
 };
-use super::Request;
+use super::{PageSetting, Request};
 use crate::app::human_bytes;
 use crate::worker::{describe, MergeOutcome};
 
@@ -140,6 +141,16 @@ impl Merge {
             filter: self.filter.clone(),
             gen,
             cancel,
+        }
+    }
+
+    /// The page as it is, for the history.
+    pub(super) fn past_run(&self) -> PastRun {
+        PastRun {
+            setting: PageSetting::Merge {
+                filter: self.filter.clone(),
+            },
+            inputs: self.files.iter().cloned().map(PastInput::File).collect(),
         }
     }
 

@@ -248,7 +248,7 @@ impl WorkspacePane {
     fn grant(&mut self, ctx: &egui::Context, wish: super::Wish) {
         use super::Wish;
         self.actions
-            .push(Action::SetView(crate::settings::WorkspaceView::Open));
+            .push(Action::SetView(crate::settings::PaneView::Open));
         match wish {
             Wish::SaveSchema => {
                 self.prefer = Some(What::Schema);

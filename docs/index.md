@@ -7,7 +7,8 @@ open, fast to scroll, fast to query. This page covers the problem and goals;
 [Known issues](known-issues.md) lists where jq programs run differently here,
 [Tutorial](tutorial.md) documents the built-in lessons window,
 [Workspace](workspace.md) covers your own saved queries, schemas, patches, web
-addresses and samples, [Settings](settings.md) covers the limits on file sizes, and
+addresses and samples, [History](history.md) covers what you ran and opened,
+[Settings](settings.md) covers the limits on file sizes, and
 what the app remembers of how you left it, [Command line](command-line.md) covers what
 the app opens as it starts, and [MCP server](mcp.md) covers the server that lets an AI
 assistant work with the app.
@@ -110,3 +111,6 @@ is in [Architecture](architecture.md).
   with an optional sample, in folders you make; where they are kept (plain files, with
   an id and a SHA-256 for each in a hidden index) and how a workspace is exported and
   imported.
+- **[History](history.md)** — the pane at the right of the window that lists the queries and
+  tools you ran and the files and web addresses you opened, stepping through past queries with
+  the keyboard, and what is kept of it on disk (nothing, until you ask for it).

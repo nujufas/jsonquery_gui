@@ -97,7 +97,7 @@ pub struct Places {
 
 /// What an item carried out of the list may be put down on, as drawn last, and the page
 /// that is in front.
-pub(super) struct Drops<'a> {
+pub(crate) struct Drops<'a> {
     pub places: &'a Places,
     /// The boxes of the tool page in front, by title.
     pub boxes: &'a [(&'static str, Rect)],
@@ -124,9 +124,25 @@ pub(super) fn target(kind: ItemKind, front: Front, places: &Places, at: Pos2) ->
     }
 }
 
+/// The place that an item of `kind` let go at `at` would be opened in, if there is one
+/// there: a document goes in the box of the page that it is on, which is named then.
+pub(crate) fn landing(
+    kind: ItemKind,
+    drops: &Drops<'_>,
+    at: Pos2,
+) -> Option<(Rect, Option<&'static str>)> {
+    if kind == ItemKind::Document {
+        if let Some((title, area)) = drops.boxes.iter().find(|(_, area)| area.contains(at)) {
+            return Some((*area, Some(*title)));
+        }
+    }
+    let area = target(kind, drops.front, drops.places, at)?;
+    area.contains(at).then_some((area, None))
+}
+
 /// What the row that is carried says, over the place where it would be opened:
 /// `Open “slow requests” as the query`.
-pub(super) fn put_text(kind: ItemKind, front: Front, name: &str) -> String {
+pub(crate) fn put_text(kind: ItemKind, front: Front, name: &str) -> String {
     match kind {
         ItemKind::Query(_) => format!("Open “{name}” as the query"),
         ItemKind::Schema => format!("Use “{name}” as the schema"),
@@ -142,7 +158,7 @@ pub(super) fn put_text(kind: ItemKind, front: Front, name: &str) -> String {
 
 /// What the row that is carried says over a box of a tool's page: `Open “rows” in the
 /// Schema box`.
-pub(super) fn put_in_text(name: &str, title: &str) -> String {
+pub(crate) fn put_in_text(name: &str, title: &str) -> String {
     format!("Open “{name}” in the {title} box")
 }
 
@@ -256,7 +272,7 @@ pub(super) fn light_list(ui: &egui::Ui, list: Rect) {
 
 /// The place where what is carried would be opened, outlined. It is drawn in front of
 /// everything, the place being one the list is not in.
-pub(super) fn light_place(ui: &egui::Ui, area: Rect) {
+pub(crate) fn light_place(ui: &egui::Ui, area: Rect) {
     let visuals = ui.visuals();
     ui.ctx()
         .layer_painter(egui::LayerId::new(
@@ -272,7 +288,7 @@ pub(super) fn light_place(ui: &egui::Ui, area: Rect) {
 }
 
 /// What is carried, beside the pointer.
-pub(super) fn show_ghost(ctx: &egui::Context, pointer: Pos2, text: &str) {
+pub(crate) fn show_ghost(ctx: &egui::Context, pointer: Pos2, text: &str) {
     egui::Area::new(egui::Id::new("workspace_ghost"))
         .order(egui::Order::Tooltip)
         .interactable(false)

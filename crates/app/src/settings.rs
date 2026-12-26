@@ -1,13 +1,16 @@
 //! What the user can set, and the file it is kept in between runs.
 //!
-//! Three kinds of thing are kept:
+//! Four kinds of thing are kept:
 //!
 //! * the limits on the size of files (`limits.rs`; the Settings window,
 //!   `settings_window.rs`): from what size a file is kept on disk instead of
 //!   being loaded, how much the Tools window takes, and so on;
 //! * how the window looks (`interface.rs`): the theme, whether the query box
 //!   suggests, the size of the window and of its panes, whether the Tools
-//!   are docked in it, and whether the workspace pane is shown, as they were left;
+//!   are docked in it, and whether the workspace and history panes are shown, as they
+//!   were left;
+//! * whether the history (`history.rs`) is kept after the app closes, which it is not
+//!   until the user asks for it;
 //! * where the user keeps their workspace (`workspace.rs`), if they chose a folder
 //!   of their own for it: the path, and nothing of what is in it.
 //!
@@ -29,9 +32,10 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{Map, Value};
 
-pub use interface::{Interface, WorkspaceView, DEFAULT_WINDOW, MIN_WINDOW};
+pub use interface::{Interface, PaneView, DEFAULT_WINDOW, MIN_WINDOW};
 pub use limits::{
-    check_range, parse_size, size_text, FileLimits, Group, Limit, DEFAULT_TOOLS_BYTES,
+    check_range, parse_size, size_text, FileLimits, Group, Limit, DEFAULT_HISTORY_BYTES,
+    DEFAULT_TOOLS_BYTES,
 };
 
 /// The name of the folder in the user's home that the app keeps its settings in.
@@ -52,6 +56,8 @@ pub struct Settings {
     /// The folder the user chose for their workspace; none while it is the one
     /// beside the settings (`Store::default_workspace_folder`).
     pub workspace_folder: Option<PathBuf>,
+    /// The history is kept in a file beside the settings for the next time.
+    pub keep_history: bool,
 }
 
 impl Settings {
@@ -68,6 +74,14 @@ impl Settings {
                 .or_insert_with(|| Value::Object(Map::new()))
             {
                 workspace.insert("folder".to_owned(), Value::from(folder));
+            }
+        }
+        if self.keep_history {
+            if let Value::Object(history) = root
+                .entry("history")
+                .or_insert_with(|| Value::Object(Map::new()))
+            {
+                history.insert("keep".to_owned(), Value::from(true));
             }
         }
         Value::Object(root)
@@ -101,11 +115,22 @@ impl Settings {
                     }
                 }
             });
+        let keep_history = match value.get("history").and_then(|h| h.get("keep")) {
+            None => false,
+            Some(Value::Bool(keep)) => *keep,
+            Some(other) => {
+                notes.push(format!(
+                    "history.keep: {other} is not true or false, so the history is not kept"
+                ));
+                false
+            }
+        };
         (
             Settings {
                 limits,
                 interface,
                 workspace_folder,
+                keep_history,
             },
             notes,
         )
@@ -333,7 +358,7 @@ mod tests {
             workspace_folder: Some(folder.clone()),
             ..Default::default()
         };
-        settings.interface.workspace = WorkspaceView::Open;
+        settings.interface.workspace = PaneView::Open;
         settings.interface.workspace_width = Some(280.0);
         let json = settings.to_json();
         assert_eq!(
@@ -343,6 +368,41 @@ mod tests {
         let (read, notes) = Settings::read(&json);
         assert_eq!(read, settings);
         assert!(notes.is_empty(), "{notes:?}");
+    }
+
+    #[test]
+    fn the_history_is_kept_only_if_it_is_asked_for() {
+        let mut settings = Settings {
+            keep_history: true,
+            ..Default::default()
+        };
+        assert_eq!(
+            settings.to_json(),
+            json!({"limits": {}, "history": {"keep": true}})
+        );
+        settings.interface.history = PaneView::Open;
+        settings.interface.history_width = Some(300.0);
+        let json = settings.to_json();
+        assert_eq!(
+            json["history"],
+            json!({"pane": "open", "width": 300.0, "keep": true})
+        );
+        assert_eq!(Settings::read(&json), (settings, Vec::new()));
+        assert!(!Settings::read(&json!({})).0.keep_history);
+        for keep in [json!("yes"), json!(1), json!(null)] {
+            let (settings, notes) = Settings::read(&json!({"history": {"keep": keep}}));
+            assert!(!settings.keep_history);
+            assert_eq!(notes.len(), 1, "{notes:?}");
+        }
+        for (history, wrong) in [
+            (json!(3), "history is not an object"),
+            (json!({"pane": "shut"}), "history.pane"),
+            (json!({"width": 5}), "history.width"),
+        ] {
+            let (settings, notes) = Settings::read(&json!({"history": history}));
+            assert_eq!(settings, Settings::default());
+            assert!(notes.len() == 1 && notes[0].starts_with(wrong), "{notes:?}");
+        }
     }
 
     #[test]

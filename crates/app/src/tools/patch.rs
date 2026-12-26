@@ -16,11 +16,12 @@ use eframe::egui;
 use super::format::COPY_LIMIT;
 use super::jobs::{Job, Patched};
 use super::operand::{deliver, dropped_files, stacked, Operand};
+use super::past::PastInput;
 use super::shared::{Env, Run};
 use super::widgets::{
     command_bar, halves, header, preview_box, result_area, run_button, RIGHT_MIN,
 };
-use super::{Request, Tool};
+use super::{PageSetting, Request, Tool};
 use crate::worker::describe;
 
 pub(super) struct Patch {
@@ -111,6 +112,27 @@ impl Patch {
         } else {
             None
         }
+    }
+
+    /// How the page is set, for the history.
+    pub(super) fn setting(&self) -> PageSetting {
+        PageSetting::Patch {
+            merge_patch: self.merge_patch,
+        }
+    }
+
+    /// The page as it was when it ran before, from the history; and, with `run`, run.
+    pub(super) fn open_past(
+        &mut self,
+        merge_patch: bool,
+        inputs: &[PastInput],
+        run: bool,
+    ) -> Option<Request> {
+        self.document.put_back(inputs.first());
+        self.patch.put_back(inputs.get(1));
+        self.merge_patch = merge_patch;
+        self.run.clear();
+        run.then(|| self.start()).flatten()
     }
 
     /// The answer to a [`Request::Job`] for this page.

@@ -30,7 +30,11 @@ pub const DEFAULT_TOOLS_BYTES: u64 = 128 * MB;
 /// not hold it in memory.
 pub const DEFAULT_COPY_BYTES: u64 = 64 * MB;
 
-/// One of the limits on files that can be set.
+/// The most that the history takes, by default, in its file and in memory: thousands of
+/// queries, and the documents that were pasted into the tools.
+pub const DEFAULT_HISTORY_BYTES: u64 = 10 * MB;
+
+/// One of the limits that can be set.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Limit {
     /// From what size a file is kept on disk, memory-mapped and indexed, instead
@@ -53,6 +57,8 @@ pub enum Limit {
     QueryGather,
     /// What the keys of a list that such a query sorts or groups may take.
     QueryKeys,
+    /// The most that the history takes.
+    History,
 }
 
 /// The sections of the Settings window the limits are in (those under
@@ -63,6 +69,8 @@ pub enum Group {
     Tools,
     Copying,
     Queries,
+    /// Not a section of the limits: the one the history has to itself.
+    History,
 }
 
 impl Group {
@@ -74,6 +82,7 @@ impl Group {
             Group::Tools => "Tools window",
             Group::Copying => "Copy to Clipboard",
             Group::Queries => "Queries on a file kept on disk",
+            Group::History => "History",
         }
     }
 
@@ -97,7 +106,7 @@ impl Limit {
     /// others are guards, and are behind *Advanced*.
     pub const MAIN: Limit = Limit::KeepOnDisk;
 
-    pub const ALL: [Limit; 9] = [
+    pub const ALL: [Limit; 10] = [
         Limit::KeepOnDisk,
         Limit::Download,
         Limit::Tools,
@@ -107,6 +116,7 @@ impl Limit {
         Limit::QueryResult,
         Limit::QueryGather,
         Limit::QueryKeys,
+        Limit::History,
     ];
 
     /// The name the limit has in `settings.json`.
@@ -121,12 +131,13 @@ impl Limit {
             Limit::QueryResult => "query_result",
             Limit::QueryGather => "query_gather",
             Limit::QueryKeys => "query_keys",
+            Limit::History => "history",
         }
     }
 
     /// Whether the Settings window keeps it under *Advanced*.
     pub fn is_advanced(self) -> bool {
-        self != Self::MAIN
+        self != Self::MAIN && self != Limit::History
     }
 
     pub fn group(self) -> Group {
@@ -139,6 +150,7 @@ impl Limit {
             | Limit::QueryResult
             | Limit::QueryGather
             | Limit::QueryKeys => Group::Queries,
+            Limit::History => Group::History,
         }
     }
 
@@ -154,6 +166,7 @@ impl Limit {
             Limit::QueryResult => "One result",
             Limit::QueryGather => "Gathered into a list",
             Limit::QueryKeys => "Keys of a sort or group",
+            Limit::History => "Largest history",
         }
     }
 
@@ -203,6 +216,11 @@ impl Limit {
                  smallest may take, as an estimate of the memory: every element has one, and \
                  where it is in the file."
             }
+            Limit::History => {
+                "The most that history.json takes on disk (and the history in memory). Over it, \
+                 the oldest entries go first. JSON you paste into a tool counts, and is left \
+                 out where it alone is more than a quarter of this."
+            }
         }
     }
 }
@@ -219,6 +237,7 @@ pub struct FileLimits {
     query_result: u64,
     query_gather: u64,
     query_keys: u64,
+    history: u64,
 }
 
 impl Default for FileLimits {
@@ -237,6 +256,7 @@ impl Default for FileLimits {
             query_result: query.result_bytes as u64,
             query_gather: query.collect_bytes as u64,
             query_keys: query.key_bytes as u64,
+            history: DEFAULT_HISTORY_BYTES,
         }
     }
 }
@@ -253,6 +273,7 @@ impl FileLimits {
             Limit::QueryResult => self.query_result,
             Limit::QueryGather => self.query_gather,
             Limit::QueryKeys => self.query_keys,
+            Limit::History => self.history,
         }
     }
 
@@ -267,6 +288,7 @@ impl FileLimits {
             Limit::QueryResult => &mut self.query_result,
             Limit::QueryGather => &mut self.query_gather,
             Limit::QueryKeys => &mut self.query_keys,
+            Limit::History => &mut self.history,
         };
         *slot = bytes;
     }
@@ -318,6 +340,11 @@ impl FileLimits {
     /// The most that Copy to Clipboard takes from a document kept on disk.
     pub fn copy(&self) -> usize {
         usize::try_from(self.copy).unwrap_or(usize::MAX)
+    }
+
+    /// The most that the history takes.
+    pub fn history(&self) -> u64 {
+        self.history
     }
 
     /// What a query on a document kept on disk holds itself to.
@@ -517,7 +544,9 @@ mod tests {
         assert_eq!(labels.len(), Limit::ALL.len());
         for limit in Limit::ALL {
             assert!(!limit.help().is_empty(), "{limit:?}");
-            assert!(Group::ALL.contains(&limit.group()), "{limit:?}");
+            // (The history's is in the section the history has.)
+            let elsewhere = limit == Limit::History;
+            assert_ne!(Group::ALL.contains(&limit.group()), elsewhere, "{limit:?}");
         }
         for group in Group::ALL {
             assert!(
@@ -543,8 +572,8 @@ mod tests {
             .collect();
         assert_eq!(
             shown,
-            [Limit::KeepOnDisk],
-            "the size from which a file is mapped"
+            [Limit::KeepOnDisk, Limit::History],
+            "the size from which a file is mapped, and, under History, what that may take"
         );
         assert_eq!(Limit::MAIN, Limit::KeepOnDisk);
         // A group is titled in the Advanced part only if it has a limit there.

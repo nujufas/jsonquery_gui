@@ -4,6 +4,9 @@
 //! native window (an egui *viewport*), like the tutorial and About;
 //! `App::show_satellites` has the reasons it is drawn the way it is.
 //!
+//! Under the limits is whether the history is kept after the app closes, and the button
+//! that clears it.
+//!
 //! The window is small, and says little: what a limit is for, and what it is by
 //! default, is in a tooltip over its name. It grows to hold the Advanced limits
 //! when they are opened, and goes back to the height it had when they are closed;
@@ -20,6 +23,7 @@ use std::sync::Arc;
 
 use eframe::egui;
 
+use crate::app::human_bytes;
 use crate::settings::{
     check_range, parse_size, size_text, FileLimits, Group, Limit, Settings, Store,
 };
@@ -39,8 +43,8 @@ const BOX_WIDTH: f32 = 90.0;
 const TIP_WIDTH: f32 = 330.0;
 
 /// The size the window opens with: room for the one limit that is shown, the
-/// Advanced header, the foot of the window, and a complaint about what was typed.
-pub(crate) const OPENING_SIZE: [f32; 2] = [430.0, 190.0];
+/// Advanced header, the history, the foot of the window, and a complaint about what was typed.
+pub(crate) const OPENING_SIZE: [f32; 2] = [430.0, 252.0];
 
 /// The least the window can be made.
 const LEAST_SIZE: [f32; 2] = [370.0, 150.0];
@@ -48,14 +52,16 @@ const LEAST_SIZE: [f32; 2] = [370.0, 150.0];
 /// The size of the window where it is not a window of its own but one inside the
 /// main window (no real windows: the web): it cannot be made taller for the
 /// Advanced limits, so it opens with room for them.
-pub(crate) const EMBEDDED_SIZE: [f32; 2] = [430.0, 480.0];
+pub(crate) const EMBEDDED_SIZE: [f32; 2] = [430.0, 572.0];
 
 /// How to type a size: the tooltip of every box.
 const HOW_TO_TYPE: &str =
     "A size with its unit: KB, MB, GB or TB (1 MB is 1,048,576 bytes), as in \
-     256 MB, 4 GB or 1.5 GB. Enter keeps it and Esc puts back what was there. It is kept for \
-     the next time the app is started, and applies from the next file you open or the next \
-     query you run.";
+     256 MB, 4 GB or 1.5 GB. Enter keeps it and Esc puts back what was there.";
+
+/// When a limit applies, but for the history's, which does at once.
+const WHEN_IT_APPLIES: &str = "It is kept for the next time the app is started, and applies \
+                               from the next file you open or the next query you run.";
 
 /// What the box of one limit holds while it is typed in.
 #[derive(Default)]
@@ -118,9 +124,70 @@ pub struct SettingsWindow {
     /// The Advanced limits are shown.
     advanced: bool,
     height: Height,
+    history: HistoryPart,
+}
+
+/// The history, as the window shows it.
+#[derive(Default)]
+struct HistoryPart {
+    /// What it takes, in bytes: nothing if there is nothing in it.
+    size: u64,
+    /// *Clear…* was pressed, and is asked about.
+    asking: bool,
+    /// It is to be cleared.
+    clear: bool,
+}
+
+impl HistoryPart {
+    fn ui(&mut self, ui: &mut egui::Ui, field: &mut Field, next: &mut Settings) {
+        ui.heading("History");
+        ui.add_space(4.0);
+        tip(
+            ui.checkbox(&mut next.keep_history, "Remember history after closing"),
+            |ui| {
+                ui.label(
+                    "Keeps the queries and tools you ran, with the JSON you pasted into them, and \
+                     the files you opened, in history.json beside the settings. Off, they are \
+                     gone when the app closes, and the file is deleted.",
+                );
+            },
+        );
+        limit_row(ui, Limit::History, field, next, LABEL_WIDTH);
+        ui.horizontal(|ui| {
+            if !self.asking {
+                self.asking = ui
+                    .add_enabled(self.size > 0, egui::Button::new("Clear history…"))
+                    .on_disabled_hover_text("The history is empty")
+                    .clicked();
+                if self.size > 0 {
+                    let used = format!("{} used", human_bytes(self.size));
+                    ui.label(egui::RichText::new(used).weak());
+                }
+                return;
+            }
+            ui.label("Clear the whole history?");
+            if ui.button("Clear").clicked() {
+                self.clear = true;
+                self.asking = false;
+            }
+            if ui.button("Cancel").clicked() {
+                self.asking = false;
+            }
+        });
+    }
 }
 
 impl SettingsWindow {
+    /// What the history takes, in bytes.
+    pub fn note_history(&mut self, size: u64) {
+        self.history.size = size;
+    }
+
+    /// The history is to be cleared: said once.
+    pub fn take_clear_history(&mut self) -> bool {
+        std::mem::take(&mut self.history.clear)
+    }
+
     /// Open the window, or bring it to the front if it's already open.
     pub fn open_or_focus(&mut self, ctx: &egui::Context) {
         if self.open {
@@ -130,6 +197,7 @@ impl SettingsWindow {
             self.advanced = false;
             self.height = Height::Fit { frames: 0 };
             self.fields.iter_mut().for_each(Field::forget);
+            self.history.asking = false;
         }
     }
 
@@ -239,13 +307,19 @@ impl SettingsWindow {
 
                 ui.add_space(4.0);
                 for (limit, field) in Limit::ALL.into_iter().zip(self.fields.iter_mut()) {
-                    if !limit.is_advanced() {
+                    if limit == Limit::MAIN {
                         limit_row(ui, limit, field, &mut next, LABEL_WIDTH);
                     }
                 }
 
                 ui.add_space(4.0);
-                self.advanced_limits(ui, &mut next)
+                let openness = self.advanced_limits(ui, &mut next);
+                ui.add_space(10.0);
+                let field = Limit::ALL.iter().position(|&l| l == Limit::History);
+                if let Some(field) = field.and_then(|at| self.fields.get_mut(at)) {
+                    self.history.ui(ui, field, &mut next);
+                }
+                openness
             });
         self.fit_height(
             ui.ctx(),
@@ -424,6 +498,9 @@ fn limit_row(
         );
         let edit = tip(edit, |ui| {
             ui.label(HOW_TO_TYPE);
+            if limit != Limit::History {
+                ui.label(WHEN_IT_APPLIES);
+            }
         });
         if edit.changed() {
             field.edited = true;

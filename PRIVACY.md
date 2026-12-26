@@ -1,6 +1,6 @@
 # Privacy policy: jsonquery gui
 
-_Last updated: 2026-12-06_
+_Last updated: 2026-12-26_
 
 jsonquery gui ("the app") is a desktop program for browsing and querying JSON files on your own
 computer. This policy covers the app however you install it: the Microsoft Store, GitHub Releases,
@@ -39,13 +39,25 @@ through do their own data collection, independent of anything the app does — s
   ordinary visit from your browser and handles it under its own policy (the website's is at
   <https://jsonquery.dev/privacy>).
 - **Files you save.** The app writes a file only when you choose Save, and only where you choose.
-- **Settings.** The app keeps no history of your files or queries. It does save your settings — the
+- **Settings.** The app saves your settings — the
   limits on file sizes you set, the theme, whether autocomplete is on, whether the Tools are docked
   in the main window, how big its window and panes were, and how the workspace pane (below) is shown
-  and in which folder it is kept — in one small file on your computer, `settings.json` in the
+  and in which folder it is kept, and whether the history pane (below) is shown and the history is
+  remembered — in one small file on your computer, `settings.json` in the
   `.jsonquery` folder of your home folder (`%USERPROFILE%\.jsonquery` on Windows). It holds nothing
   about your files or queries, is never sent anywhere, and can be deleted at any time to put
   everything back to the defaults.
+- **The history.** The app lists the queries and tools you ran and the files and web addresses you opened, so
+  that you can open them again. The list is only in memory, and is gone when the app closes, unless
+  you tick *Remember history after closing* (in the Settings window or in the history pane's menu;
+  it is off until you do). Then the app also keeps it in one file on your computer, `history.json`
+  beside the settings, readable only by you where the system has file modes, and no bigger than the
+  size you set (10 MB): the queries, with the name of the file or the host of the web address each ran
+  on; the tools, with how they were set, the paths of the files they ran on and the JSON you typed or
+  pasted into them (or that was open without being a file, up to 1 MB); the files and web addresses;
+  and when. The contents of your files and the results are not in it, and a web address
+  that has a user name, a password or parameters (anything after a `?` or a `#`) is never written to
+  it. Untick it, or choose *Clear history*, and the file is deleted. It is never sent anywhere.
 - **The workspace.** If you save a query, a schema, a patch, a document or a web address in the
   workspace, the app writes it as a file — and, if you ask for it, a sample of data with it (not with
   a web address) — in the workspace's folder, which is the folder `workspace` beside the settings

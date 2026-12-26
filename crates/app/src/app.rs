@@ -15,13 +15,16 @@ use serde_json::Value;
 use self::issues_view::IssuesView;
 use self::satellites::{Leaving, Satellite};
 use crate::dock::{Central, Dock, Pane};
+use crate::history::{self, History, What};
+use crate::history_pane::{self, HistoryPane};
 use crate::pane_header;
 use crate::query_highlight;
 use crate::query_suggest::{apply_suggestion, QuerySuggest};
-use crate::settings::{Settings, Store, WorkspaceView, DEFAULT_WINDOW, MIN_WINDOW};
+use crate::settings::{PaneView, Settings, Store, DEFAULT_WINDOW, MIN_WINDOW};
 use crate::settings_window::SettingsWindow;
 use crate::text_menu;
-use crate::tools::{self, Place, Tools};
+use crate::tools::past::PastRun;
+use crate::tools::{self, Job, Place, Tool, Tools};
 use crate::tree_view::{RowAction, TreeView, EXPAND_ALL_ROWS};
 use crate::tutorial::{self, Tutorial};
 use crate::worker::{self, Command, CopyTarget, Event, SearchRoot};
@@ -203,6 +206,17 @@ pub struct App {
     workspace_pane: WorkspacePane,
     /// How wide the workspace pane was drawn last (none while it is not open).
     seen_workspace_width: Option<f32>,
+    /// What was opened and run (`history.rs`), and the pane at the right of the window
+    /// that lists it.
+    history: History,
+    history_pane: HistoryPane,
+    /// How wide the history pane was drawn last (none while it is not shown).
+    seen_history_width: Option<f32>,
+    /// The queries that were sent off, by generation, and what they are on: they go in
+    /// the history once they have run, and not if they could not be read.
+    history_waiting: Vec<(u64, What, Option<String>)>,
+    /// The same for the tools' jobs.
+    tools_waiting: Vec<(u64, PastRun)>,
     /// The (i) info window (also a second native window) — license, source,
     /// issues/contact, privacy and known limitations.
     info_window: InfoWindow,
@@ -225,6 +239,9 @@ pub struct App {
     /// were drawn last (none while the pane is out in a window of its own).
     seen_query_height: Option<f32>,
     seen_source_share: Option<f32>,
+    /// How much of the window's width the panes at its sides took when Source and Results
+    /// were drawn last.
+    seen_sides_width: Option<f32>,
     /// Where the query panel was drawn last, for the workspace pane: a query carried
     /// from its list and put down there is opened. None while it is not in the window.
     seen_query_rect: Option<egui::Rect>,
@@ -353,6 +370,7 @@ struct Layout {
     query_height: Option<f32>,
     source_share: Option<f32>,
     workspace_width: Option<f32>,
+    history_width: Option<f32>,
 }
 
 /// What a "Search…" run looked for — "Find" and "Find All" re-search whenever
@@ -528,6 +546,11 @@ impl App {
             store.default_workspace_folder(),
             settings.workspace_folder.clone(),
         );
+        let history = History::new(
+            store.path().and_then(std::path::Path::parent),
+            settings.keep_history,
+            settings.limits.history(),
+        );
         #[cfg(feature = "mcp")]
         let mcp = mcp::Link::new(&store);
 
@@ -559,12 +582,18 @@ impl App {
             tools,
             workspace_pane,
             seen_workspace_width: None,
+            history,
+            history_pane: HistoryPane::default(),
+            seen_history_width: None,
+            history_waiting: Vec::new(),
+            tools_waiting: Vec::new(),
             info_window: InfoWindow::default(),
             settings_window: SettingsWindow::default(),
             interface_kept: settings.interface,
             interface_pending: None,
             seen_query_height: None,
             seen_source_share: None,
+            seen_sides_width: None,
             seen_query_rect: None,
             seen_main_rect: None,
             seen_source_rect: None,
@@ -679,12 +708,39 @@ impl App {
         // A document that is read from its file as it is looked at can have
         // lists of millions, which the tree shows in runs.
         self.source_tree.group_long_lists(doc.is_lazy());
+        if let Some(what) = source_of(&doc) {
+            self.history.add(what, None);
+        }
         self.doc = Some(doc);
         self.source_tree.reset();
         self.invalidate_source_text();
 
         if std::mem::take(&mut self.run_after_load) {
             self.run_query();
+        }
+    }
+
+    /// The query of generation `gen`, which waited to be put in the history.
+    fn take_waiting(&mut self, gen: u64) -> Option<(What, Option<String>)> {
+        let at = self.history_waiting.iter().position(|w| w.0 == gen)?;
+        let (_, what, on) = self.history_waiting.swap_remove(at);
+        Some((what, on))
+    }
+
+    /// The job `gen` of `tool` is over: it is in the history now, as a query that ran is,
+    /// if it ran (or was cancelled). One that could not be done, such as a document with a
+    /// mistake in it, is not.
+    fn remember_tool(&mut self, tool: Tool, gen: u64, error: Option<&String>) {
+        let waiting = &mut self.tools_waiting;
+        let Some(at) = waiting
+            .iter()
+            .position(|w| w.0 == gen && w.1.tool() == tool)
+        else {
+            return;
+        };
+        let (_, run) = waiting.swap_remove(at);
+        if error.is_none_or(|error| error == "cancelled") {
+            self.history.add(What::Tool(run), None);
         }
     }
 
@@ -719,8 +775,14 @@ impl App {
                     self.tools.save_failed(&e);
                     self.save_error = Some(e);
                 }
-                Event::MergeDone { gen, result } => self.tools.merge_done(gen, result),
-                Event::ToolDone { tool, gen, result } => self.tools.job_done(tool, gen, result),
+                Event::MergeDone { gen, result } => {
+                    self.remember_tool(Tool::Merge, gen, result.as_ref().err());
+                    self.tools.merge_done(gen, result);
+                }
+                Event::ToolDone { tool, gen, result } => {
+                    self.remember_tool(tool, gen, result.as_ref().err());
+                    self.tools.job_done(tool, gen, result);
+                }
                 Event::CopyReady(text) => {
                     self.copy_error = None;
                     if text.len() <= CLIPBOARD_WARN_BYTES {
@@ -846,6 +908,10 @@ impl App {
                     cancelled,
                     elapsed,
                 } => {
+                    // (One that another query took the place of ran too.)
+                    if let Some((what, on)) = self.take_waiting(gen) {
+                        self.history.add(what, on);
+                    }
                     if gen != self.query_gen {
                         continue;
                     }
@@ -879,6 +945,7 @@ impl App {
                     }
                 }
                 Event::QueryError { gen, error } => {
+                    self.take_waiting(gen);
                     if gen != self.query_gen {
                         continue;
                     }
@@ -1589,6 +1656,12 @@ impl App {
             .unwrap_or_else(|| jsonquery_query::Kind::detect(&self.query_text));
         self.last_resolved_engine = Some(engine);
         self.results_format = OutputFormat::detect(engine, &self.query_text);
+        let what = What::Query {
+            engine,
+            text: self.query_text.clone(),
+        };
+        let on = source_of(&doc).as_ref().and_then(history::short_name);
+        self.history_waiting.push((self.query_gen, what, on));
 
         let _ = self.cmd_tx.send(Command::Query {
             doc,
@@ -1648,6 +1721,8 @@ impl App {
                 gen,
                 cancel,
             } => {
+                let run = self.tools.past_run(Tool::Merge);
+                self.tools_waiting.push((gen, run));
                 let _ = self.cmd_tx.send(Command::Merge {
                     paths,
                     filter,
@@ -1666,6 +1741,15 @@ impl App {
                 gen,
                 cancel,
             } => {
+                // (A difference that is moved, or a line typed over, is a step in a
+                // comparison that ran.)
+                let step = match &job {
+                    Job::Diff { take, edit, .. } => take.is_some() || edit.is_some(),
+                    _ => false,
+                };
+                if !step {
+                    self.tools_waiting.push((gen, self.tools.past_run(tool)));
+                }
                 let _ = self.cmd_tx.send(Command::Tool {
                     tool,
                     job,
@@ -1701,6 +1785,8 @@ impl App {
             return;
         }
         self.settings = settings;
+        self.history.set_limit(self.settings.limits.history());
+        self.history.set_keep(self.settings.keep_history);
         self.save_settings();
         self.tools.use_limits(&self.settings.limits);
         let _ = self.cmd_tx.send(Command::UseLimits(self.settings.limits));
@@ -1711,7 +1797,12 @@ impl App {
         self.query_engine = Some(jsonquery_query::Kind::JsonPointer);
         self.query_text = pointer;
         self.query_suggest.close();
+        let before = self.query_gen;
         self.run_query();
+        if self.query_gen != before {
+            // Not a query of the user's: a place that they were shown.
+            self.take_waiting(self.query_gen);
+        }
         ctx.send_viewport_cmd_to(egui::ViewportId::ROOT, egui::ViewportCommand::Focus);
     }
 
@@ -2353,7 +2444,7 @@ impl App {
 
             // With the workspace shown: the button that saves the query in it, and
             // where the query came from.
-            if self.settings.interface.workspace != WorkspaceView::Hidden {
+            if self.settings.interface.workspace != PaneView::Hidden {
                 let room = ui.available_width() - QUERY_ROW_ENGINE_RESERVE;
                 self.workspace_pane.query_row(ui, &self.query_text, room);
             }
@@ -2406,6 +2497,7 @@ impl App {
     /// rather than after it the way the popup's mouse-click handling does.
     fn query_text_edit(&mut self, ui: &mut egui::Ui) {
         let id = egui::Id::new("query_text_edit_box");
+        self.step_through_history(ui.ctx(), id);
 
         if let Some(idx) = self.query_suggest.intercept_keys(ui.ctx(), id) {
             if let Some(item) = self.query_suggest.items.get(idx).cloned() {
@@ -2692,7 +2784,8 @@ impl App {
         // opens the Settings, where they are whether the Tools are docked or not.
         // Then the 🔌 of the MCP server, beside the ⚙ (but in the builds made
         // without it), then, docked, the 🗗 that undocks them (the one way out: the
-        // row of tabs has none), and on native Wayland the alert (⚠).
+        // row of tabs has none), the clock of the history pane (which is at the right of
+        // the window), and on native Wayland the alert (⚠).
         //
         // With the page of a tool in front (the Tools docked), the status text is
         // the tool's: what the page says of its result, and the last thing it did.
@@ -2703,6 +2796,7 @@ impl App {
         let docked = self.tools.is_docked();
         let mut undock = false;
         let mut workspace_view = self.settings.interface.workspace;
+        let mut history_view = self.settings.interface.history;
         #[cfg(feature = "mcp")]
         let (mut mcp, limits) = (std::mem::take(&mut self.mcp), self.settings.limits);
         egui::Sides::new().shrink_right().show(
@@ -2724,7 +2818,10 @@ impl App {
                 if docked && tools::undock_button(ui) {
                     undock = true;
                 }
+                history_pane::status_button(ui, &mut history_view);
                 x11_alert.ui(ui);
+                #[cfg(feature = "mcp")]
+                mcp.spinner(ui);
             },
         );
         self.info_window = info_window;
@@ -2735,6 +2832,7 @@ impl App {
             self.mcp = mcp;
         }
         self.settings.interface.workspace = workspace_view;
+        self.settings.interface.history = history_view;
         if undock {
             self.tools.request_place(Place::Window);
         }
@@ -3204,10 +3302,58 @@ fn website_button(ui: &mut egui::Ui) {
     }
 }
 
+/// Make the side panel `id` this wide, if it has been drawn: egui keeps the width it had,
+/// whatever becomes of the room around it.
+fn set_panel_width(ctx: &egui::Context, id: &str, width: f32) {
+    use egui::containers::panel::PanelState;
+    let id = egui::Id::new(id);
+    if let Some(mut state) = PanelState::load(ctx, id) {
+        state.outer_rect.set_width(width);
+        ctx.data_mut(|data| data.insert_persisted(id, state));
+    }
+}
+
+/// Whether the window has room for the history pane.
+fn history_has_room(ctx: &egui::Context) -> bool {
+    ctx.viewport_rect().width() >= history_pane::MIN_WINDOW_WIDTH
+}
+
+/// The most a pane at one side of a window can be dragged to: half of it, and with a pane
+/// `beside` it at the other side, no more than leaves room for what is between them.
+fn widest_pane(window_width: f32, beside: Option<f32>) -> f32 {
+    let left = beside.map_or(f32::INFINITY, |beside| {
+        window_width - beside - history_pane::MIDDLE_WIDTH
+    });
+    (window_width * 0.5)
+        .min(left)
+        .max(workspace_pane::MIN_WIDTH)
+}
+
+/// Whether an arrow with these modifiers steps the query box through the history.
+fn steps_through_history(modifiers: egui::Modifiers, mac: bool) -> bool {
+    if mac {
+        modifiers.alt && !modifiers.ctrl && !modifiers.shift && !modifiers.mac_cmd
+    } else {
+        modifiers.ctrl && !modifiers.alt && !modifiers.shift
+    }
+}
+
+/// What the history calls the source of `doc`: a file, by its full path, or a web address;
+/// none for what has neither (pasted, merged).
+fn source_of(doc: &Document) -> Option<What> {
+    match &doc.source {
+        DocumentSource::File(path) => Some(What::File(
+            std::path::absolute(path).unwrap_or_else(|_| path.clone()),
+        )),
+        DocumentSource::Url(url) => Some(What::Url(url.clone())),
+        _ => None,
+    }
+}
+
 /// Small button at the left end of the status bar, under the pane it is for — shows the
 /// workspace pane, or hides it again.
-fn workspace_button(ui: &mut egui::Ui, view: &mut WorkspaceView) {
-    let shown = *view != WorkspaceView::Hidden;
+fn workspace_button(ui: &mut egui::Ui, view: &mut PaneView) {
+    let shown = *view != PaneView::Hidden;
     let tip = if shown {
         "Workspace — your saved queries, schemas and samples\nClick to hide it."
     } else {
@@ -3215,9 +3361,9 @@ fn workspace_button(ui: &mut egui::Ui, view: &mut WorkspaceView) {
     };
     if workspace_pane::status_button(ui, shown, tip) {
         *view = if shown {
-            WorkspaceView::Hidden
+            PaneView::Hidden
         } else {
-            WorkspaceView::Open
+            PaneView::Open
         };
     }
 }
@@ -3525,6 +3671,7 @@ impl App {
         }
         egui::Panel::bottom("status_bar").show(ui, |ui| self.status_bar(ui));
         self.workspace_panel(ui);
+        self.history_panel(ui);
         self.seen_source_rect = None;
         self.seen_source_panel = None;
         if !docked {
@@ -3596,12 +3743,22 @@ impl App {
                     egui::Frame::side_top_panel(ui.style()).inner_margin(egui::Margin::same(8));
                 let width = ui.available_width();
                 let share = self.settings.interface.source_share.unwrap_or(0.5);
+                // A pane that is shown at a side of the window, or is dragged wider, takes
+                // its room from both, and not from Results alone.
+                let sides = ctx.viewport_rect().width() - width;
+                let moved = self
+                    .seen_sides_width
+                    .replace(sides)
+                    .is_some_and(|seen| (seen - sides).abs() > 0.5);
+                if let Some(share) = self.seen_source_share.filter(|_| moved) {
+                    set_panel_width(&ctx, "source_panel", width * share);
+                }
                 let source = egui::Panel::left("source_panel")
                     .resizable(true)
                     .default_size(width * share)
                     .frame(source_frame)
                     .show(ui, |ui| self.source_pane(ui, hovering_drop));
-                if width > 0.0 {
+                if width > 0.0 && !moved {
                     self.seen_source_share = Some(source.response.rect.width() / width);
                 }
                 let results = egui::CentralPanel::default().show(ui, |ui| self.results_pane(ui));
@@ -3634,22 +3791,30 @@ impl App {
     /// strip that opens it. Not there at all while it is hidden.
     fn workspace_panel(&mut self, ui: &mut egui::Ui) {
         let view = self.settings.interface.workspace;
-        if view == WorkspaceView::Hidden {
+        if view == PaneView::Hidden {
             self.seen_workspace_width = None;
-            self.seen_main_rect = None;
             return;
         }
         let ctx = ui.ctx().clone();
         let window_width = ctx.viewport_rect().width();
-        let room = window_width >= workspace_pane::MIN_WINDOW_WIDTH;
+        // With the history at the other side there has to be more room.
+        let history = self.settings.interface.history == PaneView::Open && history_has_room(&ctx);
+        let narrowest = if history {
+            history_pane::BOTH_WINDOW_WIDTH
+        } else {
+            workspace_pane::MIN_WINDOW_WIDTH
+        };
+        let room = window_width >= narrowest;
+        let folded = (!room && history && window_width >= workspace_pane::MIN_WINDOW_WIDTH)
+            .then_some("Fold the history, or make the window wider, to show the workspace");
         let env = workspace_env!(self);
-        if view == WorkspaceView::Open && room {
+        if view == PaneView::Open && room {
             let width = self
                 .settings
                 .interface
                 .workspace_width
                 .unwrap_or(workspace_pane::DEFAULT_WIDTH);
-            let widest = (window_width * 0.5).max(workspace_pane::MIN_WIDTH);
+            let widest = widest_pane(window_width, self.seen_history_width.filter(|_| history));
             let frame = egui::Frame::side_top_panel(ui.style()).inner_margin(egui::Margin::same(8));
             let panel = egui::Panel::left("workspace_pane")
                 .resizable(true)
@@ -3667,74 +3832,210 @@ impl App {
                 .resizable(false)
                 .exact_size(workspace_pane::RAIL_WIDTH)
                 .frame(frame)
-                .show(ui, |ui| self.workspace_pane.rail(ui, room));
+                .show(ui, |ui| self.workspace_pane.rail(ui, room, folded));
         }
-        // What is left beside the pane is where its items are put down.
-        self.seen_main_rect = Some(ui.available_rect_before_wrap());
         self.apply_workspace_actions(&ctx);
+    }
+
+    /// The history pane, at the right: the pane itself, or, folded (or in a window too narrow
+    /// for it), the strip that opens it, as the workspace's. It is drawn after the workspace.
+    fn history_panel(&mut self, ui: &mut egui::Ui) {
+        let ctx = ui.ctx().clone();
+        let (view, room) = (self.settings.interface.history, history_has_room(&ctx));
+        if view == PaneView::Open && room {
+            let beside = self.seen_workspace_width;
+            let width = self.settings.interface.history_width;
+            let env = workspace_env!(self);
+            let frame = egui::Frame::side_top_panel(ui.style()).inner_margin(egui::Margin::same(8));
+            let panel = egui::Panel::right("history_pane")
+                .resizable(true)
+                .default_size(width.unwrap_or(history_pane::DEFAULT_WIDTH))
+                .size_range(
+                    history_pane::MIN_WIDTH..=widest_pane(ctx.viewport_rect().width(), beside),
+                )
+                .frame(frame)
+                .show(ui, |ui| self.history_pane.pane(ui, &self.history, &env));
+            self.seen_history_width = Some(panel.response.rect.width());
+        } else {
+            self.seen_history_width = None;
+            if view != PaneView::Hidden {
+                let frame =
+                    egui::Frame::side_top_panel(ui.style()).inner_margin(egui::Margin::same(1));
+                egui::Panel::right("history_rail")
+                    .resizable(false)
+                    .exact_size(workspace_pane::RAIL_WIDTH)
+                    .frame(frame)
+                    .show(ui, |ui| self.history_pane.rail(ui, room));
+            }
+        }
+        // What is left beside the panes is where their items are put down.
+        let any = view != PaneView::Hidden || self.settings.interface.workspace != PaneView::Hidden;
+        self.seen_main_rect = any.then(|| ui.available_rect_before_wrap());
+        self.apply_history_actions(&ctx);
+    }
+
+    /// Do what the history pane asked for.
+    fn apply_history_actions(&mut self, ctx: &egui::Context) {
+        for action in self.history_pane.take_actions() {
+            match action {
+                history_pane::Action::Open { what, run } => match what {
+                    What::File(path) => {
+                        self.do_workspace_action(ctx, workspace_pane::Action::OpenDocument(path));
+                    }
+                    What::Url(url) => {
+                        self.do_workspace_action(ctx, workspace_pane::Action::OpenUrl(url));
+                    }
+                    What::Tool(past) => {
+                        if let Some(request) = self.tools.open_past(ctx, &past, run) {
+                            self.apply_tools_request(ctx, request);
+                        }
+                    }
+                    query => {
+                        self.put_past_query(&query);
+                        if run {
+                            self.run_query();
+                        }
+                    }
+                },
+                history_pane::Action::OpenIn { tool, title, path } => {
+                    self.tools.open_document_in(ctx, tool, title, &path);
+                }
+                history_pane::Action::Save(query) => {
+                    self.put_past_query(&query);
+                    self.workspace_pane.ask_to_save();
+                }
+                history_pane::Action::Remove(what) => self.history.remove(&what),
+                history_pane::Action::Clear => self.history.clear(),
+                history_pane::Action::SetKeep(keep) => {
+                    let mut settings = self.settings.clone();
+                    settings.keep_history = keep;
+                    self.apply_settings(settings);
+                }
+                history_pane::Action::SetView(view) => self.settings.interface.history = view,
+            }
+        }
+    }
+
+    /// Put a query of the history in the box, and show the box. What was in it is a
+    /// Ctrl+Down away.
+    fn put_past_query(&mut self, query: &What) {
+        let opened = self
+            .history
+            .open(query, &self.query_text, self.query_engine);
+        let Some((text, engine)) = opened else { return };
+        self.tools.show_query();
+        self.query_engine = engine;
+        self.query_text = text;
+        self.query_follow_cursor = true;
+        self.query_suggest.close();
+        self.workspace_pane.note_not_an_item();
+    }
+
+    /// Ctrl+Up and Ctrl+Down (⌥ and an arrow on a Mac, where Ctrl+Up is the system's) in the
+    /// query box, whose id is `id`: the query that ran before the one it shows, or after.
+    /// Taken before the box sees the keys, which go to the ends of its text there.
+    fn step_through_history(&mut self, ctx: &egui::Context, id: egui::Id) {
+        if !ctx.memory(|memory| memory.has_focus(id)) {
+            return;
+        }
+        let mut steps = Vec::new();
+        ctx.input_mut(|input| {
+            input.events.retain(|event| {
+                let egui::Event::Key {
+                    key: key @ (egui::Key::ArrowUp | egui::Key::ArrowDown),
+                    pressed: true,
+                    modifiers,
+                    ..
+                } = event
+                else {
+                    return true;
+                };
+                if !steps_through_history(*modifiers, cfg!(target_os = "macos")) {
+                    return true;
+                }
+                steps.push(*key == egui::Key::ArrowUp);
+                false
+            });
+        });
+        for older in steps {
+            self.query_suggest.close();
+            let stepped = self
+                .history
+                .step(older, &self.query_text, self.query_engine);
+            if let Some((text, engine)) = stepped {
+                set_text_edit_cursor(ctx, id, text.chars().count());
+                self.query_text = text;
+                self.query_engine = engine;
+                self.query_follow_cursor = true;
+            }
+        }
     }
 
     /// Do what the workspace pane asked for.
     fn apply_workspace_actions(&mut self, ctx: &egui::Context) {
         for action in self.workspace_pane.take_actions() {
-            match action {
-                workspace_pane::Action::OpenQuery {
-                    id,
-                    engine,
-                    text,
-                    sample,
-                } => {
-                    self.put_query(engine, text.clone());
-                    self.workspace_pane.note_opened(id, text);
-                    if let Some(sample) = sample {
-                        self.run_after_load = true;
-                        self.open_file(sample);
-                    }
+            self.do_workspace_action(ctx, action);
+        }
+    }
+
+    fn do_workspace_action(&mut self, ctx: &egui::Context, action: workspace_pane::Action) {
+        match action {
+            workspace_pane::Action::OpenQuery {
+                id,
+                engine,
+                text,
+                sample,
+            } => {
+                self.put_query(engine, text.clone());
+                self.workspace_pane.note_opened(id, text);
+                if let Some(sample) = sample {
+                    self.run_after_load = true;
+                    self.open_file(sample);
                 }
-                workspace_pane::Action::UseFiles { tool, path, sample } => {
-                    if let Some(request) =
-                        self.tools
-                            .use_workspace_files(ctx, tool, &path, sample.as_deref())
-                    {
-                        self.apply_tools_request(ctx, request);
-                    }
-                }
-                workspace_pane::Action::OpenDocument(path) => {
-                    // With the page of a tool in front, the document is for that page.
-                    if self.tools.page_in_front() {
-                        let tool = self.tools.current_tool();
-                        self.tools.open_document(ctx, tool, &path);
-                    } else {
-                        self.tools.show_query();
-                        self.open_file(path);
-                    }
-                }
-                workspace_pane::Action::OpenDocumentIn { tool, title, path } => {
-                    self.tools.open_document_in(ctx, tool, title, &path);
-                }
-                workspace_pane::Action::OpenUrl(url) => {
-                    self.tools.show_query();
-                    // What was said of the last load is not said of this one.
-                    self.load_error = None;
-                    self.open_url(url);
-                }
-                workspace_pane::Action::WriteDocument { doc, to } => {
-                    let _ = self.cmd_tx.send(Command::SaveFile {
-                        doc,
-                        node_path: None,
-                        path: to,
-                    });
-                }
-                workspace_pane::Action::SetFolder(folder) => {
-                    self.settings.workspace_folder.clone_from(&folder);
-                    self.save_settings();
-                    self.workspace_pane.use_folder(folder);
-                }
-                workspace_pane::Action::SetView(view) => {
-                    self.settings.interface.workspace = view;
-                }
-                workspace_pane::Action::Reveal(path) => reveal_in_file_manager(&path),
             }
+            workspace_pane::Action::UseFiles { tool, path, sample } => {
+                if let Some(request) =
+                    self.tools
+                        .use_workspace_files(ctx, tool, &path, sample.as_deref())
+                {
+                    self.apply_tools_request(ctx, request);
+                }
+            }
+            workspace_pane::Action::OpenDocument(path) => {
+                // With the page of a tool in front, the document is for that page.
+                if self.tools.page_in_front() {
+                    let tool = self.tools.current_tool();
+                    self.tools.open_document(ctx, tool, &path);
+                } else {
+                    self.tools.show_query();
+                    self.open_file(path);
+                }
+            }
+            workspace_pane::Action::OpenDocumentIn { tool, title, path } => {
+                self.tools.open_document_in(ctx, tool, title, &path);
+            }
+            workspace_pane::Action::OpenUrl(url) => {
+                self.tools.show_query();
+                // What was said of the last load is not said of this one.
+                self.load_error = None;
+                self.open_url(url);
+            }
+            workspace_pane::Action::WriteDocument { doc, to } => {
+                let _ = self.cmd_tx.send(Command::SaveFile {
+                    doc,
+                    node_path: None,
+                    path: to,
+                });
+            }
+            workspace_pane::Action::SetFolder(folder) => {
+                self.settings.workspace_folder.clone_from(&folder);
+                self.save_settings();
+                self.workspace_pane.use_folder(folder);
+            }
+            workspace_pane::Action::SetView(view) => {
+                self.settings.interface.workspace = view;
+            }
+            workspace_pane::Action::Reveal(path) => reveal_in_file_manager(&path),
         }
     }
 
@@ -3802,6 +4103,7 @@ impl App {
                     .seen_source_share
                     .map(|s| (s * 1000.0).round() / 1000.0),
                 workspace_width: self.seen_workspace_width.map(f32::round),
+                history_width: self.seen_history_width.map(f32::round),
             };
             let since = match self.layout_seen {
                 Some((seen, since)) if seen == sample => since,
@@ -3825,6 +4127,10 @@ impl App {
             if let Some(width) = sample.workspace_width {
                 let usual = (width - workspace_pane::DEFAULT_WIDTH).abs() < 1.0;
                 proposed.workspace_width = (!usual).then_some(width);
+            }
+            if let Some(width) = sample.history_width {
+                let usual = (width - history_pane::DEFAULT_WIDTH).abs() < 1.0;
+                proposed.history_width = (!usual).then_some(width);
             }
             // Only a layout that is not the one that is kept has to hold still.
             if proposed != now {

@@ -123,8 +123,12 @@ impl App {
     ) {
         let Some(shared) = shared.filter(|_| !ctx.embed_viewports()) else {
             self.info_window.show(ctx);
+            self.settings_window.note_history(self.history.size());
             if let Some(settings) = self.settings_window.show(ctx, &self.settings, &self.store) {
                 self.apply_settings(settings);
+            }
+            if self.settings_window.take_clear_history() {
+                self.history.clear();
             }
             if let Some(request) = self.tutorial.show(ctx) {
                 self.apply_tutorial_request(ctx, request);
@@ -201,11 +205,15 @@ impl App {
             }
             Satellite::About => self.info_window.window_frame(ui),
             Satellite::Settings => {
+                self.settings_window.note_history(self.history.size());
                 if let Some(settings) =
                     self.settings_window
                         .window_frame(ui, &self.settings, &self.store)
                 {
                     self.apply_settings(settings);
+                }
+                if self.settings_window.take_clear_history() {
+                    self.history.clear();
                 }
             }
         }

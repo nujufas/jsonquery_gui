@@ -401,10 +401,10 @@ jsonquery/
 What the user can set is `settings.rs` in the app crate, and how it gets to where
 it is used:
 
-- **`settings/limits.rs`** — the limits on file sizes: `Limit` (the nine of them,
+- **`settings/limits.rs`** — the limits on file sizes, and on the history: `Limit` (the ten of them,
   with their name in the file, label and explanation, which the window shows as
   a tooltip; `Limit::MAIN` is the one it shows at first, the others are
-  `is_advanced`), `FileLimits` (their values;
+  `is_advanced`, but for the history's, which is in a section of its own), `FileLimits` (their values;
   the defaults are taken from where each was defined, `jsonquery_core::LoadLimits`
   and `jsonquery_query::lazy::Limits`, so that there is one place a default is
   changed), and how a size is typed and written (`parse_size`, `size_text`).
@@ -530,6 +530,31 @@ click opens it, without its sample (`tree.rs`, `carry`), and a query file droppe
 a query's (`workspace::query_language_of`) goes in the box through the same
 `App::put_query`. The windows are not told where in them a file is let go (winit 0.30
 has no position for a drop), so which pane a dropped file is for is the file's to say.
+
+## History
+
+`history.rs` is the list of what ran and what was opened, with nothing of the window in it:
+`History` holds the entries (each `What`, a query, a file, a web address or a tool that ran,
+once), the walk
+of the query box through the queries (`step`, `open`: the text that was in the box is the
+walk's `draft`, and the walk is over once the box has another text than it was given), and,
+if it is kept, the file. Every change reads the file first, so that two windows of the app
+add to one history, and what one of them removes is not brought back by the other (unless it
+is still the file that was read or written last, by its time, size and inode). An entry knows how
+many bytes of the file it is, so that the user's limit (`set_limit`) is held to as an entry is
+added, in memory as on disk.
+
+`App` puts things in it: a document as it loads (`document_loaded`), a query when the worker
+says it is done (`history_waiting` holds what was sent, by generation, so that one another
+query took the place of is listed too, and one that could not be read is not), and a tool when
+its job is (`tools_waiting`, `remember_tool`). What is remembered of a tool is a `PastRun`
+(`tools/past.rs`): the page's `PageSetting` and what was in its boxes, each a path or a text;
+`Tools::past_run` takes it from the page as its job is sent, and `Tools::open_past` puts it back.
+`history_pane.rs` draws it, in `App::history_panel`, right after the workspace pane and before
+what stands between the two. It asks for things through its own `Action`s, takes the
+workspace pane's tags, pictures and places to put a row down on (`drag::landing`), and looks
+for files that are gone on a thread of its own. When a pane at a side is shown, hidden or
+dragged, Source and Results keep their shares of what is left (`seen_sides_width`).
 
 ## Scaling beyond in-memory
 

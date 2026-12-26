@@ -25,6 +25,7 @@ use jsonquery_query::diff::{Change, ChangeKind, Side, MAX_ROWS};
 
 use super::jobs::{Compared, Job, Take};
 use super::operand::{deliver, drop_target, dropped_files, Operand};
+use super::past::PastInput;
 use super::shared::{Env, Run};
 use super::side_by_side::{Doc, Move, Typed, Viewer};
 use super::widgets::{
@@ -181,6 +182,14 @@ impl Diff {
         } else {
             None
         }
+    }
+
+    /// The page as it was when it ran before, from the history; and, with `run`, run.
+    pub(super) fn open_past(&mut self, inputs: &[PastInput], run: bool) -> Option<Request> {
+        self.left.put_back(inputs.first());
+        self.right.put_back(inputs.get(1));
+        self.invalidate();
+        run.then(|| self.start()).flatten()
     }
 
     /// The documents in the files `left` and `right` (the command line's `--diff`);

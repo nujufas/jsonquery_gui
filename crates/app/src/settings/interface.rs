@@ -1,7 +1,7 @@
 //! How the window looks and where its parts are, kept from one run to the next:
 //! the theme, whether the query box suggests as you type, the size of the window,
 //! the sizes of its panes, whether the Tools are docked in the main window, and
-//! whether the workspace pane is shown and how wide.
+//! whether the workspace and history panes are shown and how wide.
 //!
 //! Like the limits, only what differs from what the app starts with is written
 //! down: a size is there once the user has changed it, and not before.
@@ -32,16 +32,48 @@ const SOURCE_SHARE: RangeInclusive<f32> = 0.05..=0.95;
 /// What a saved width of the workspace pane may be, in points.
 const WORKSPACE_WIDTH: RangeInclusive<f32> = 120.0..=2_000.0;
 
-/// How much of the workspace pane is shown.
+/// What a saved width of the history pane may be, in points.
+const HISTORY_WIDTH: RangeInclusive<f32> = 120.0..=2_000.0;
+
+/// How much of a pane at the side of the window is shown.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum WorkspaceView {
+pub enum PaneView {
     /// Not at all: the window is as it has always been. (What the app starts with.)
     #[default]
     Hidden,
-    /// The pane, with the folders and items of the workspace.
+    /// The pane.
     Open,
-    /// Only the thin strip at the left edge that opens it.
+    /// Only the thin strip at the edge of the window that opens it.
     Rail,
+}
+
+impl PaneView {
+    /// What the file calls it; nothing is written of a pane that is hidden.
+    fn name(self) -> Option<&'static str> {
+        match self {
+            Self::Hidden => None,
+            Self::Open => Some("open"),
+            Self::Rail => Some("collapsed"),
+        }
+    }
+}
+
+/// How much of a pane the file says is shown, `name` being where it says so.
+fn pane_view(value: Option<&Value>, name: &str, notes: &mut Vec<String>) -> PaneView {
+    let Some(value) = value else {
+        return PaneView::Hidden;
+    };
+    let said = value.as_str().and_then(|said| {
+        [PaneView::Open, PaneView::Rail]
+            .into_iter()
+            .find(|view| view.name().is_some_and(|n| n.eq_ignore_ascii_case(said)))
+    });
+    said.unwrap_or_else(|| {
+        notes.push(format!(
+            "{name}: {value} is not \"open\" or \"collapsed\", so the pane is not shown"
+        ));
+        PaneView::Hidden
+    })
 }
 
 /// What the user sees of the window, as it was left.
@@ -66,10 +98,14 @@ pub struct Interface {
     /// window of their own, which the app starts with.
     pub tools_docked: bool,
     /// How much of the workspace pane is shown.
-    pub workspace: WorkspaceView,
+    pub workspace: PaneView,
     /// How wide the workspace pane was dragged to, if it was dragged from the
     /// width it starts with.
     pub workspace_width: Option<f32>,
+    /// How much of the history pane, at the right of the window, is shown.
+    pub history: PaneView,
+    /// How wide the history pane was dragged to, if it was.
+    pub history_width: Option<f32>,
 }
 
 impl Default for Interface {
@@ -82,8 +118,10 @@ impl Default for Interface {
             query_height: None,
             source_share: None,
             tools_docked: false,
-            workspace: WorkspaceView::Hidden,
+            workspace: PaneView::Hidden,
             workspace_width: None,
+            history: PaneView::Hidden,
+            history_width: None,
         }
     }
 }
@@ -134,20 +172,25 @@ impl Interface {
         }
 
         let mut workspace = Map::new();
-        match self.workspace {
-            WorkspaceView::Hidden => {}
-            WorkspaceView::Open => {
-                workspace.insert("pane".to_owned(), Value::from("open"));
-            }
-            WorkspaceView::Rail => {
-                workspace.insert("pane".to_owned(), Value::from("collapsed"));
-            }
+        if let Some(name) = self.workspace.name() {
+            workspace.insert("pane".to_owned(), Value::from(name));
         }
         if let Some(width) = self.workspace_width {
             workspace.insert("width".to_owned(), number(width));
         }
         if !workspace.is_empty() {
             root.insert("workspace".to_owned(), Value::Object(workspace));
+        }
+
+        let mut history = Map::new();
+        if let Some(name) = self.history.name() {
+            history.insert("pane".to_owned(), Value::from(name));
+        }
+        if let Some(width) = self.history_width {
+            history.insert("width".to_owned(), number(width));
+        }
+        if !history.is_empty() {
+            root.insert("history".to_owned(), Value::Object(history));
         }
     }
 
@@ -228,24 +271,21 @@ impl Interface {
 
         if let Some(workspace) = root.get("workspace") {
             if let Some(workspace) = object(workspace, "workspace", notes) {
-                match workspace.get("pane") {
-                    None => {}
-                    Some(Value::String(pane)) if pane.eq_ignore_ascii_case("open") => {
-                        interface.workspace = WorkspaceView::Open;
-                    }
-                    Some(Value::String(pane)) if pane.eq_ignore_ascii_case("collapsed") => {
-                        interface.workspace = WorkspaceView::Rail;
-                    }
-                    Some(other) => notes.push(format!(
-                        "workspace.pane: {other} is not \"open\" or \"collapsed\", so the pane is not shown"
-                    )),
-                }
+                interface.workspace = pane_view(workspace.get("pane"), "workspace.pane", notes);
                 interface.workspace_width = ranged(
                     workspace.get("width"),
                     "workspace.width",
                     &WORKSPACE_WIDTH,
                     notes,
                 );
+            }
+        }
+
+        if let Some(history) = root.get("history") {
+            if let Some(history) = object(history, "history", notes) {
+                interface.history = pane_view(history.get("pane"), "history.pane", notes);
+                interface.history_width =
+                    ranged(history.get("width"), "history.width", &HISTORY_WIDTH, notes);
             }
         }
         interface
@@ -380,8 +420,10 @@ mod tests {
             query_height: Some(150.0),
             source_share: Some(0.35),
             tools_docked: true,
-            workspace: WorkspaceView::Rail,
+            workspace: PaneView::Rail,
             workspace_width: Some(310.0),
+            history: PaneView::Rail,
+            history_width: Some(290.0),
         };
         let (read, notes) = read(written(&interface));
         assert_eq!(read, interface);
@@ -510,7 +552,7 @@ mod tests {
     #[test]
     fn the_workspace_pane_is_not_shown_until_it_is_asked_for_so_the_window_is_as_it_was() {
         let interface = Interface::default();
-        assert_eq!(interface.workspace, WorkspaceView::Hidden);
+        assert_eq!(interface.workspace, PaneView::Hidden);
         assert_eq!(interface.workspace_width, None);
         assert_eq!(written(&interface), json!({}));
     }
@@ -518,11 +560,11 @@ mod tests {
     #[test]
     fn the_workspace_pane_is_written_as_open_or_collapsed_and_only_when_it_is_shown() {
         let mut interface = Interface {
-            workspace: WorkspaceView::Open,
+            workspace: PaneView::Open,
             ..Default::default()
         };
         assert_eq!(written(&interface), json!({"workspace": {"pane": "open"}}));
-        interface.workspace = WorkspaceView::Rail;
+        interface.workspace = PaneView::Rail;
         assert_eq!(
             written(&interface),
             json!({"workspace": {"pane": "collapsed"}})
@@ -533,7 +575,7 @@ mod tests {
             json!({"workspace": {"pane": "collapsed", "width": 300.0}})
         );
         // A pane that is hidden remembers how wide it was.
-        interface.workspace = WorkspaceView::Hidden;
+        interface.workspace = PaneView::Hidden;
         assert_eq!(written(&interface), json!({"workspace": {"width": 300.0}}));
     }
 
@@ -541,21 +583,18 @@ mod tests {
     fn the_workspace_pane_is_read_in_any_case_and_what_is_wrong_is_said() {
         assert_eq!(
             read(json!({"workspace": {"pane": "OPEN"}})).0.workspace,
-            WorkspaceView::Open
+            PaneView::Open
         );
         assert_eq!(
             read(json!({"workspace": {"pane": "Collapsed"}}))
                 .0
                 .workspace,
-            WorkspaceView::Rail
+            PaneView::Rail
         );
-        assert_eq!(
-            read(json!({"workspace": {}})).0.workspace,
-            WorkspaceView::Hidden
-        );
+        assert_eq!(read(json!({"workspace": {}})).0.workspace, PaneView::Hidden);
         for pane in [json!("wide"), json!(true), json!(["open"]), json!(null)] {
             let (interface, notes) = read(json!({"workspace": {"pane": pane}}));
-            assert_eq!(interface.workspace, WorkspaceView::Hidden, "{pane}");
+            assert_eq!(interface.workspace, PaneView::Hidden, "{pane}");
             assert_eq!(notes.len(), 1, "{pane}: {notes:?}");
             assert!(notes[0].starts_with("workspace.pane: "), "{notes:?}");
         }

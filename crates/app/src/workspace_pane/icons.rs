@@ -32,7 +32,7 @@ pub(super) fn arrow(painter: &Painter, c: Pos2, open: bool, color: Color32) {
 
 /// A triangle that points left (`right` false) or right, for the button that folds the
 /// pane away and the one that opens it again.
-pub(super) fn pointer(painter: &Painter, c: Pos2, right: bool, color: Color32) {
+pub(crate) fn pointer(painter: &Painter, c: Pos2, right: bool, color: Color32) {
     let sign = if right { 1.0 } else { -1.0 };
     let points = vec![
         pos2(c.x - 2.5 * sign, c.y - 4.0),
@@ -168,10 +168,18 @@ pub(super) fn new_folder(painter: &Painter, c: Pos2, color: Color32) {
 }
 
 /// Three dots one over the other: a menu.
-pub(super) fn dots(painter: &Painter, c: Pos2, color: Color32) {
+pub(crate) fn dots(painter: &Painter, c: Pos2, color: Color32) {
     for dy in [-4.0, 0.0, 4.0] {
         painter.circle_filled(pos2(c.x, c.y + dy), 1.4, color);
     }
+}
+
+/// A clock: what was opened and run, and when.
+pub(crate) fn clock(painter: &Painter, c: Pos2, color: Color32) {
+    let stroke = Stroke::new(1.2, color);
+    painter.circle_stroke(c, 5.8, stroke);
+    painter.line_segment([c, pos2(c.x, c.y - 3.6)], stroke);
+    painter.line_segment([c, pos2(c.x + 2.8, c.y + 1.4)], stroke);
 }
 
 /// The id of the button called `name`, which is the same in every frame (and which a
@@ -184,7 +192,7 @@ pub(crate) fn button_id(name: &str) -> egui::Id {
 /// A button that is a picture, in the look of the buttons beside it. `draw` paints the
 /// picture, centred on the button, in the colour the button's text has. `name` tells
 /// it from the others.
-pub(super) fn button(
+pub(crate) fn button(
     ui: &mut Ui,
     name: &str,
     draw: impl FnOnce(&Painter, Pos2, Color32),

@@ -14,11 +14,12 @@ use jsonquery_query::reformat::{Indent, Options};
 
 use super::jobs::{Formatted, Job};
 use super::operand::{deliver, dropped_files, Operand};
+use super::past::PastInput;
 use super::shared::{Env, Run};
 use super::widgets::{
     command_bar, halves, header, preview_box, result_area, run_button, RIGHT_MIN,
 };
-use super::{Request, Tool};
+use super::{PageSetting, Request, Tool};
 use crate::app::human_bytes;
 
 /// The most text Copy puts on the clipboard; Save takes any amount.
@@ -70,6 +71,24 @@ impl Format {
         } else {
             None
         }
+    }
+
+    /// How the page is set, for the history.
+    pub(super) fn setting(&self) -> PageSetting {
+        PageSetting::Format(self.options)
+    }
+
+    /// The page as it was when it ran before, from the history; and, with `run`, run.
+    pub(super) fn open_past(
+        &mut self,
+        options: Options,
+        inputs: &[PastInput],
+        run: bool,
+    ) -> Option<Request> {
+        self.input.put_back(inputs.first());
+        self.options = options;
+        self.run.clear();
+        run.then(|| self.start()).flatten()
     }
 
     /// The answer to a [`Request::Job`] for this page.

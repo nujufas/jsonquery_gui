@@ -34,12 +34,13 @@ use serde_json::Value;
 use super::format::COPY_LIMIT;
 use super::jobs::{Created, Job};
 use super::operand::{deliver, dropped_files, Operand, TEXT_LIMIT};
+use super::past::PastInput;
 use super::shared::{Env, Run};
 use super::widgets::{
     command_bar, halves, header, preview_box, result_area, row_background, run_button, text_box,
     tint, Mark, PathColumn, Tint, ERROR, RIGHT_MIN, ROW_HEIGHT, STACK_GAP,
 };
-use super::{Request, Tool};
+use super::{PageSetting, Request, Tool};
 
 /// The share of the right pane's height the schema has; the patterns found have
 /// the rest.
@@ -216,6 +217,24 @@ impl Create {
         } else {
             None
         }
+    }
+
+    /// How the page is set, for the history.
+    pub(super) fn setting(&self) -> PageSetting {
+        PageSetting::Create(self.options)
+    }
+
+    /// The page as it was when it ran before, from the history; and, with `run`, run.
+    pub(super) fn open_past(
+        &mut self,
+        options: Options,
+        inputs: &[PastInput],
+        run: bool,
+    ) -> Option<Request> {
+        self.document.put_back(inputs.first());
+        self.options = options;
+        self.changed();
+        run.then(|| self.start()).flatten()
     }
 
     /// The answer to a [`Request::Job`] for this page.

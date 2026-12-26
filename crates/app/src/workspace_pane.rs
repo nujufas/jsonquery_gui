@@ -17,7 +17,7 @@
 //!   schema or a patch, in the Document box — and runs it.
 //! * Folded, the pane is a thin strip with the one button that opens it again; and
 //!   until it is asked for it is not there at all, so that the window is as it has
-//!   always been (`settings::WorkspaceView`).
+//!   always been (`settings::PaneView`).
 //!
 //! The pane never touches the rest of the app itself: what it wants done (open a
 //! query, run a sample, write a document to a file) it says as an [`Action`], which
@@ -27,13 +27,14 @@
 //! by dragging it needs, `forms.rs` the windows that save, make a folder, import,
 //! export and ask, `icons.rs` the pictures.
 
-mod drag;
+pub(crate) mod drag;
 pub use drag::Places;
 mod forms;
 #[cfg(feature = "mcp")]
 pub(crate) use forms::civil_from_days;
-mod icons;
+pub(crate) mod icons;
 mod tree;
+pub(crate) use tree::{badge_colors, labels};
 
 #[cfg(test)]
 pub(crate) use icons::button_id;
@@ -61,7 +62,7 @@ use jsonquery_core::Document;
 use jsonquery_query::Kind as Engine;
 
 use crate::pane_header;
-use crate::settings::WorkspaceView;
+use crate::settings::PaneView;
 use crate::text_menu;
 use crate::tools::{Tool, Tools};
 use crate::workspace::{Group, Workspace};
@@ -157,7 +158,7 @@ pub enum Action {
     /// Keep the workspace in this folder from now on (none: in the usual place).
     SetFolder(Option<PathBuf>),
     /// Show more or less of the pane.
-    SetView(WorkspaceView),
+    SetView(PaneView),
     /// Show this folder or file in the file manager.
     Reveal(PathBuf),
 }
@@ -330,6 +331,11 @@ impl WorkspacePane {
         self.opened = id.map(|id| Opened { id, text });
     }
 
+    /// The query box was filled with something that no item of the workspace has.
+    pub fn note_not_an_item(&mut self) {
+        self.opened = None;
+    }
+
     /// The button of the query row was pressed: the form to save what is in the box
     /// opens as soon as the pane is drawn with what it needs.
     pub fn ask_to_save(&mut self) {
@@ -435,29 +441,20 @@ impl WorkspacePane {
         self.apply(&ctx, env, events);
     }
 
-    /// The strip of a folded pane: the button that opens it.
-    pub fn rail(&mut self, ui: &mut egui::Ui, room: bool) {
-        ui.vertical_centered(|ui| {
-            let button = ui.add_enabled_ui(room, |ui| {
-                icons::button(ui, "unfold", |painter, c, color| {
-                    icons::pointer(painter, c, true, color);
-                })
-            });
-            let button = if room {
-                button.inner.on_hover_text("Show the workspace")
-            } else {
-                button
-                    .inner
-                    .on_disabled_hover_text("Make the window wider to show the workspace")
-            };
-            if button.clicked() {
-                self.actions.push(Action::SetView(WorkspaceView::Open));
-            }
-            let (rect, response) =
-                ui.allocate_exact_size(egui::vec2(24.0, 18.0), egui::Sense::hover());
-            icons::side_panel(ui.painter(), rect.center(), ui.visuals().weak_text_color());
-            response.on_hover_text("Workspace — your saved queries, schemas and samples");
-        });
+    /// The strip of a folded pane: the button that opens it, if there is `room` for it.
+    /// `folded` is why there is not, if it is not the window that is too narrow.
+    pub fn rail(&mut self, ui: &mut egui::Ui, room: bool, folded: Option<&str>) {
+        let strip = Strip {
+            button: "unfold",
+            to_the_right: true,
+            show: "Show the workspace",
+            no_room: folded.unwrap_or("Make the window wider to show the workspace"),
+            picture: icons::side_panel,
+            about: "Workspace — your saved queries, schemas and samples",
+        };
+        if strip.show(ui, room) {
+            self.actions.push(Action::SetView(PaneView::Open));
+        }
     }
 
     /// The window got the focus back: read the folder again.
@@ -482,7 +479,7 @@ impl WorkspacePane {
                 .on_hover_text("Fold the workspace away")
                 .clicked()
                 {
-                    self.actions.push(Action::SetView(WorkspaceView::Rail));
+                    self.actions.push(Action::SetView(PaneView::Rail));
                 }
                 let more = icons::button(ui, "menu", icons::dots)
                     .on_hover_text("Import, export, and where the workspace is");
@@ -554,7 +551,7 @@ impl WorkspacePane {
         }
         ui.separator();
         if ui.button("Hide the workspace").clicked() {
-            self.actions.push(Action::SetView(WorkspaceView::Hidden));
+            self.actions.push(Action::SetView(PaneView::Hidden));
             ui.close();
         }
     }
@@ -677,12 +674,12 @@ impl WorkspacePane {
 }
 
 /// A count with its noun: `1 item`, `2 items`.
-pub(super) fn counted(n: usize, one: &str, many: &str) -> String {
+pub(crate) fn counted(n: usize, one: &str, many: &str) -> String {
     format!("{n} {}", if n == 1 { one } else { many })
 }
 
 /// `path` as it is shown: the user's home is a `~`.
-pub(super) fn abbreviate(path: &Path) -> String {
+pub(crate) fn abbreviate(path: &Path) -> String {
     let home = std::env::var_os("HOME")
         .or_else(|| std::env::var_os("USERPROFILE"))
         .map(PathBuf::from);
@@ -695,6 +692,44 @@ pub(super) fn abbreviate(path: &Path) -> String {
         return shown.display().to_string();
     }
     path.display().to_string()
+}
+
+/// What is on the strip of a folded pane, this one or the history's: the button that
+/// opens it, and under it the picture of what it is.
+pub(crate) struct Strip<'a> {
+    /// The name of the button.
+    pub button: &'a str,
+    /// Which way the pane opens.
+    pub to_the_right: bool,
+    pub show: &'a str,
+    /// What the button says while there is no room for the pane.
+    pub no_room: &'a str,
+    pub picture: fn(&egui::Painter, egui::Pos2, egui::Color32),
+    pub about: &'a str,
+}
+
+impl Strip<'_> {
+    /// Gives whether the pane is to be opened; `room` is whether it can be.
+    pub fn show(self, ui: &mut egui::Ui, room: bool) -> bool {
+        ui.vertical_centered(|ui| {
+            let button = ui.add_enabled_ui(room, |ui| {
+                icons::button(ui, self.button, |painter, c, color| {
+                    icons::pointer(painter, c, self.to_the_right, color);
+                })
+            });
+            let button = if room {
+                button.inner.on_hover_text(self.show)
+            } else {
+                button.inner.on_disabled_hover_text(self.no_room)
+            };
+            let (rect, response) =
+                ui.allocate_exact_size(egui::vec2(24.0, 18.0), egui::Sense::hover());
+            (self.picture)(ui.painter(), rect.center(), ui.visuals().weak_text_color());
+            response.on_hover_text(self.about);
+            button.clicked()
+        })
+        .inner
+    }
 }
 
 /// The small button in the status bar that shows the workspace pane or hides it: the

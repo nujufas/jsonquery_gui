@@ -211,6 +211,8 @@ pub static GENERAL_TOPICS: &[HelpTopic] = &[
                 tips: &[
                     "`Ctrl+Enter` runs the query, or the main button of a tool's page.",
                     "`Ctrl+F` finds in the pane you clicked last; `Ctrl+S` saves what it shows.",
+                    "`Ctrl+Up` and `Ctrl+Down` in the query box go through the queries you ran \
+                     (`Option` and the arrow on a Mac).",
                     "`F1` opens this window.",
                     "A right click on a row of a tree, or on a text, has what can be done with \
                      it: copy its path or its value, save it, find it.",

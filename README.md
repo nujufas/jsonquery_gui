@@ -72,6 +72,11 @@ the app has open, through its MCP server. Built in Rust with
 
   <img src="docs/images/screenshot-workspace-drag.png" width="400" alt="A query being dragged onto a folder of the pane: the folder is outlined and a label says where the query will go">
 
+- **History** — the clock at the right of the status bar shows the queries and tools you ran
+  and the files and web addresses you opened, the newest first. Double-click one to open it
+  again, or step through the queries with `Ctrl+Up` and `Ctrl+Down` in the query box. It
+  is forgotten when the app closes, unless you ask for it to be remembered. See
+  [docs/history.md](docs/history.md).
 - **Streamed, cancellable queries** — results appear as jq produces them, so
   `first(...)`/`limit(...)` genuinely stop early; starting a new query aborts
   whatever was still running.
@@ -150,7 +155,7 @@ the app has open, through its MCP server. Built in Rust with
   name for what it does and its default, which is what the app has always used.
   The app also starts as you left it: the theme, whether autocomplete is on, the
   size of the window (maximized or not) and of its panes, whether the Tools
-  are docked, and how the workspace pane is shown. All of it is in one small file,
+  are docked, and how the workspace and history panes are shown. All of it is in one small file,
   `~/.jsonquery/settings.json`. See
   [docs/settings.md](docs/settings.md).
 - **On the web** — the 🌐 in the status bar, between the ⓘ and the ⚙, opens
@@ -171,7 +176,8 @@ the app has open, through its MCP server. Built in Rust with
   default may only look. See [AI assistants (MCP)](#ai-assistants-mcp) below,
   [MCP server](docs/mcp.md), and the 📖 tutorial's **AI assistants** tab.
 - **Keyboard shortcuts** — `Ctrl+Enter` run/apply, `Ctrl+F` search,
-  `Ctrl+S` save (both scoped to whichever panel you last clicked), `F1`
+  `Ctrl+S` save (both scoped to whichever panel you last clicked), `Ctrl+Up` and
+  `Ctrl+Down` past queries in the query box (`Option` and the arrow on a Mac), `F1`
   tutorial.
 
 ## AI assistants (MCP)

@@ -10,6 +10,7 @@ use egui::containers::panel::PanelState;
 use std::collections::HashMap;
 
 mod help_tests;
+mod history_tests;
 mod launch_tests;
 mod query_drop_tests;
 mod workspace_drag_tests;
@@ -5709,12 +5710,8 @@ fn on_wayland_the_alert_sits_left_of_the_buttons_at_the_right_and_moves_nothing(
     let bar = h.panel("status_bar").expect("the status bar");
     let info = text_rect(&h, "ℹ").expect("the (i) button");
     let settings = text_rect(&h, "⚙").expect("the ⚙ button");
-    // The button it is beside: the 🔌 of the MCP server, itself beside the ⚙, or the ⚙
-    // in a build without the server.
-    #[cfg(feature = "mcp")]
-    let beside = h.app.mcp.button_rect().expect("the MCP button");
-    #[cfg(not(feature = "mcp"))]
-    let beside = settings;
+    // The button it is beside: the clock of the history.
+    let beside = history_tests::clock(&h);
     assert!(
         text_rect(&h, "⚠").is_none(),
         "no alert unless the desktop is Wayland"
@@ -7035,7 +7032,11 @@ fn the_window_shows_one_limit_and_the_others_when_advanced_is_opened() {
             "{limit:?} is not shown at first"
         );
     }
-    assert_eq!(h.pop_buttons("Reset").len(), 1, "one limit, one Reset");
+    assert_eq!(
+        h.pop_buttons("Reset").len(),
+        2,
+        "one limit, and the history's"
+    );
 
     open_advanced(&mut h);
     for limit in Limit::ALL {
@@ -7240,7 +7241,7 @@ fn a_window_that_is_tall_enough_for_the_advanced_limits_is_not_resized() {
 
 #[test]
 fn the_window_does_not_grow_past_what_the_screen_has_room_for() {
-    let (size, monitor) = (egui::vec2(430.0, 190.0), egui::vec2(1920.0, 300.0));
+    let (size, monitor) = (egui::vec2(430.0, 212.0), egui::vec2(1920.0, 300.0));
     let (mut w, header) = settings_window_at(size, monitor);
     settings_click(&mut w, header, size, monitor);
     let asked = sizes_asked(&w);
@@ -8708,10 +8709,11 @@ fn the_status_bar_buttons_are_the_info_the_website_the_settings_the_undock_and_l
         "the 🌐 is next to the ℹ, and the ⚙ to the 🌐"
     );
 
-    // Docked: the undock button comes between the ⚙ and the alert, and nothing else
+    // Docked: the undock button comes between the ⚙ and the clock, and nothing else
     // has moved but the alert, out of its way.
     dock_tools_on_jsonquery(&mut h);
     let undock = h.pop_buttons(tools::UNDOCK_ICON)[0];
+    let clock = history_tests::clock(&h).center();
     let (docked_alert, docked_settings, docked_globe, docked_info) = (
         h.pop_buttons("⚠")[0],
         h.pop_buttons("⚙")[0],
@@ -8719,7 +8721,8 @@ fn the_status_bar_buttons_are_the_info_the_website_the_settings_the_undock_and_l
         h.pop_buttons("ℹ")[0],
     );
     assert!(
-        docked_alert.x < undock.x
+        docked_alert.x < clock.x
+            && clock.x < undock.x
             && undock.x < docked_settings.x
             && docked_settings.x < docked_globe.x
             && docked_globe.x < docked_info.x,
@@ -8736,8 +8739,8 @@ fn the_status_bar_buttons_are_the_info_the_website_the_settings_the_undock_and_l
         "the alert gave way: {docked_alert:?}"
     );
     assert!(
-        undock.x - docked_alert.x < 40.0,
-        "the alert is next to the button: {docked_alert:?} {undock:?}"
+        undock.x - clock.x < 40.0 && clock.x - docked_alert.x < 40.0,
+        "the clock is next to the button and the alert to it: {docked_alert:?} {clock:?} {undock:?}"
     );
 }
 

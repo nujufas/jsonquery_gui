@@ -127,7 +127,7 @@ fn rows_of(folder: &Folder, depth: usize, narrowing: &Narrowing<'_>, out: &mut V
 }
 
 /// The colours of the little tag that says what an item is.
-fn badge_colors(kind: ItemKind, dark: bool) -> (Color32, Color32) {
+pub(crate) fn badge_colors(kind: ItemKind, dark: bool) -> (Color32, Color32) {
     use jsonquery_query::Kind::{JmesPath, Jq, JsonPath, JsonPointer};
     let (light, deep) = match kind {
         ItemKind::Query(Jq) => ((219, 232, 251), (31, 53, 85)),
@@ -295,7 +295,7 @@ impl WorkspacePane {
         carried: Option<std::sync::Arc<Carried>>,
         events: &mut Vec<Event>,
     ) {
-        let (places, boxes, front) = (drops.places, drops.boxes, drops.front);
+        let front = drops.front;
         let ctx = ui.ctx();
         let Some(carried) = carried else {
             self.dwell = None;
@@ -313,15 +313,8 @@ impl WorkspacePane {
         // Over the place where it belongs, an item that is carried would be opened.
         let kind = self.kind_carried(&carried);
         // A document goes in the box of the page that it is put down on, if it is on one.
-        let onto = kind.and_then(|kind| {
-            let at = pointer?;
-            if kind == ItemKind::Document {
-                if let Some((title, area)) = boxes.iter().find(|(_, area)| area.contains(at)) {
-                    return Some((kind, *area, Some(*title)));
-                }
-            }
-            let area = drag::target(kind, front, places, at)?;
-            area.contains(at).then_some((kind, area, None))
+        let onto = kind.zip(pointer).and_then(|(kind, at)| {
+            drag::landing(kind, drops, at).map(|(area, title)| (kind, area, title))
         });
         // Where the pointer is: outside the list, or in it — on a row, or not.
         let over: Option<Option<Spot>> = pointer
@@ -888,7 +881,7 @@ fn first_lines(text: &str) -> String {
 }
 
 /// What the two buttons under an item say, by what it is.
-fn labels(kind: ItemKind, front: Front) -> (&'static str, &'static str) {
+pub(crate) fn labels(kind: ItemKind, front: Front) -> (&'static str, &'static str) {
     match kind {
         ItemKind::Query(_) => ("Open", "Open with sample"),
         ItemKind::Schema => ("Use as schema", "With its sample"),

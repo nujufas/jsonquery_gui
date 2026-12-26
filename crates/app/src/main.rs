@@ -6,6 +6,8 @@
 mod app;
 mod cli;
 mod dock;
+mod history;
+mod history_pane;
 mod pane_header;
 mod query_highlight;
 mod query_suggest;

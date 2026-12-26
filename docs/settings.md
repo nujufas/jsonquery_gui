@@ -64,6 +64,14 @@ The limits are there to protect the machine: a limit higher than the memory ther
 is makes the app slow, or ends it, when a file needs more than there is. The
 defaults are the ones the app was made and measured with.
 
+## History
+
+Under the limits, **Remember history after closing** keeps the queries and tools you ran and
+the files you opened for the next time, **Largest history** (10 MB) is the most it may take on
+disk, with how much is used beside **Clear history…**, which forgets all of it: see
+[History](history.md). The size is typed as the limits are, and applies at once: made smaller,
+the oldest go.
+
 ## What is remembered
 
 The app starts as you left it:
@@ -89,8 +97,13 @@ The app starts as you left it:
   starts in the folder `workspace` beside this file). Only the path is kept here, and
   nothing of what is in the workspace: see [Workspace](workspace.md).
 
-Nothing else is: not the files you opened, not what is in the query box (a query is
-kept when you save it in the workspace, and not otherwise), not the pane layout of a
+- **the history pane**: hidden, which is how it starts, open at the right of the window, or
+  folded to a strip, how wide it was
+  dragged to, and whether the history is remembered after the app closes, which it is not
+  until you ask for it. The history itself is not in this file: see [History](history.md).
+
+Nothing else is: not the files you opened or the queries you ran (unless you have the
+history remembered, in a file of its own), not what is in the query box, not the pane layout of a
 window that was popped out, not what the Tools hold. (See the
 [privacy policy](../PRIVACY.md).)
 
@@ -117,26 +130,28 @@ reaches everyone who never touched it:
 {
   "limits": {
     "keep_on_disk_from": "512 MB",
-    "tools": "1 GB"
+    "tools": "1 GB",
+    "history": "50 MB"
   },
   "theme": "light",
   "autocomplete": true,
   "tools": "docked",
   "window": { "width": 1400.0, "height": 900.0, "maximized": true },
   "panes": { "query_height": 140.0, "source_share": 0.42 },
-  "workspace": { "pane": "open", "width": 300.0, "folder": "/home/me/team-queries" }
+  "workspace": { "pane": "open", "width": 300.0, "folder": "/home/me/team-queries" },
+  "history": { "pane": "open", "width": 300.0, "keep": true }
 }
 ```
 
 The names of the limits are `keep_on_disk_from`, `download`, `tools`, `copy`,
 `query_parse`, `query_value`, `query_result`, `query_gather` and `query_keys`, in the
-order of the table. A limit is text with a unit, as it is typed in the window, or a
+order of the table, and `history`. A limit is text with a unit, as it is typed in the window, or a
 number of bytes. `theme` is `"dark"` or `"light"`; `source_share` is from 0 to 1.
 Beside `limits`, `tools` is `"window"` or `"docked"` (it is not the limit of that name,
 which is inside `limits`). In `workspace`, `pane` is `"open"` or `"collapsed"` (it is
 not there while the pane is hidden), `width` is in points (from 120 to 2000, else it is
 left out; the window then holds it between 208 and half of its own width), and `folder`
-is a full path.
+is a full path. In `history`, `pane` and `width` are as the workspace's, and `keep` is `true` if the history is remembered after the app closes.
 
 The file can be edited by hand while the app is not running (the app rewrites it
 as a whole, and keeps nothing of what it does not know). A file that is not there,

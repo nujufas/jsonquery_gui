@@ -318,15 +318,20 @@ impl Link {
         }
     }
 
-    /// The 🔌 at the right of the status bar, and the panel it opens.
-    ///
-    /// The status bar lays its right side out from the right: the spinner that shows
-    /// while the assistant's call runs comes after the plug, at its left, and so moves
+    /// What turns while the assistant's call runs. The status bar lays its right side out
+    /// from the right: this comes after all the buttons, at their left, and so moves
     /// nothing.
+    pub(super) fn spinner(&self, ui: &mut egui::Ui) {
+        if self.server.as_ref().is_some_and(|s| s.status().running > 0) {
+            ui.spinner()
+                .on_hover_text("MCP server — the assistant's call is running");
+        }
+    }
+
+    /// The 🔌 at the right of the status bar, and the panel it opens.
     pub(super) fn button(&mut self, ui: &mut egui::Ui, limits: FileLimits) {
         let outdated = self.bridge_state(ui.input(|i| i.time)).outdated();
         let status = self.server.as_ref().map(Server::status);
-        let busy = status.as_ref().is_some_and(|status| status.running > 0);
         let working = status
             .as_ref()
             .and_then(|status| working_left(status, std::time::SystemTime::now()));
@@ -376,10 +381,6 @@ impl Link {
             .align(egui::RectAlign::TOP_END)
             .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
             .show(|ui| self.panel(ui, limits));
-        if busy {
-            ui.spinner()
-                .on_hover_text("MCP server — the assistant's call is running");
-        }
     }
 
     /// The panel. It keeps one width and the same rows whatever happens, so that

@@ -19,6 +19,7 @@ use eframe::egui::{self, Align, Layout, RichText};
 use jsonquery_core::{Document, DocumentSource};
 
 use super::jobs::Input;
+use super::past::PastInput;
 use super::shared::Env;
 use super::widgets::{file_name, header, note_box, text_box, Mark, ERROR, STACK_GAP};
 use crate::app::human_bytes;
@@ -120,6 +121,51 @@ impl Operand {
             Content::Big { path, .. } => Some(Input::File(path.clone())),
             Content::Open(doc) => Some(Input::Document(doc.clone())),
             Content::Held(text) => Some(Input::Text(text.to_string())),
+        }
+    }
+
+    /// What the box holds, as the history remembers it: a file by where it is, as long as
+    /// it was not changed here; else the text. The open document, if it is no file, is
+    /// written out as text if that would fit in the box.
+    pub fn past_input(&self) -> PastInput {
+        if let Some(path) = self.path.as_ref().filter(|_| !self.changed) {
+            return PastInput::File(path.clone());
+        }
+        match &self.content {
+            Content::Text => PastInput::Text(Arc::from(self.text.as_str())),
+            Content::Big { path, .. } => PastInput::File(path.clone()),
+            Content::Held(text) => PastInput::Text(text.clone()),
+            Content::Open(doc) => {
+                let text = doc
+                    .tree()
+                    .filter(|_| doc.byte_len <= TEXT_LIMIT)
+                    .and_then(|value| serde_json::to_string_pretty(value).ok());
+                match (text, &doc.source) {
+                    (Some(text), _) => PastInput::Text(Arc::from(text)),
+                    // (An address may have a key in it.)
+                    (None, DocumentSource::Url(url)) => PastInput::Gone(
+                        crate::history::host_of(url).unwrap_or_else(|| "Web address".to_owned()),
+                    ),
+                    (None, _) => PastInput::Gone(short_source(doc)),
+                }
+            }
+        }
+    }
+
+    /// Put back what the history remembers of the box; where that is nothing any more, the
+    /// box is empty and says why.
+    pub fn put_back(&mut self, past: Option<&PastInput>) {
+        self.clear();
+        match past {
+            None => {}
+            Some(PastInput::File(path)) => self.load_file(path),
+            Some(PastInput::Text(text)) if text.len() as u64 <= TEXT_LIMIT => {
+                self.set_text(&**text);
+            }
+            Some(PastInput::Text(text)) => self.content = Content::Held(text.clone()),
+            Some(PastInput::Gone(name)) => {
+                self.problem = Some(format!("Not in the history: {name}"));
+            }
         }
     }
 
@@ -403,7 +449,7 @@ impl Operand {
                 accent,
                 "Too big to show",
                 &format!(
-                    "{} · made by a move · used as it is when you run it",
+                    "{} · used as it is when you run it",
                     human_bytes(text.len() as u64)
                 ),
             ),

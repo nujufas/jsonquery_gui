@@ -54,6 +54,7 @@ pub(crate) mod jobs;
 pub(crate) mod line_edit;
 mod merge;
 mod operand;
+pub(crate) mod past;
 mod patch;
 mod shared;
 mod side_by_side;
@@ -74,17 +75,18 @@ use crate::worker::MergeOutcome;
 use create::Create;
 use diff::Diff;
 use format::Format;
-use jobs::{Job, Outcome};
+pub use jobs::Job;
+use jobs::Outcome;
 use merge::Merge;
+use past::PastRun;
 use patch::Patch;
 use shared::{Env, Shared};
 use validate::Validate;
 use widgets::ERROR;
 
-/// What the window asks the app to do.
-/// How a page is set when it is filled from outside ([`Tools::fill_page`]): the tool,
-/// and its options.
-#[cfg(feature = "mcp")]
+/// How a page is set, when it is filled from outside (`Tools::fill_page`,
+/// [`Tools::open_past`]): the tool, and its options.
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum PageSetting {
     Merge {
         filter: String,
@@ -101,6 +103,20 @@ pub enum PageSetting {
     Create(jsonquery_query::infer::Options),
 }
 
+impl PageSetting {
+    pub fn tool(&self) -> Tool {
+        match self {
+            PageSetting::Merge { .. } => Tool::Merge,
+            PageSetting::Format(_) => Tool::Format,
+            PageSetting::Diff => Tool::Diff,
+            PageSetting::Patch { .. } => Tool::Patch,
+            PageSetting::Validate { .. } => Tool::Validate,
+            PageSetting::Create(_) => Tool::Create,
+        }
+    }
+}
+
+/// What the window asks the app to do.
 pub enum Request {
     /// Start a merge on the worker; its answer comes back to
     /// [`Tools::merge_done`] under the same `gen`.
@@ -567,6 +583,44 @@ impl Tools {
             }
         };
         self.show_tool(ctx, tool);
+        request
+    }
+
+    /// `tool`'s page as it is, for the history: how it is set and what is in its boxes.
+    pub fn past_run(&self, tool: Tool) -> PastRun {
+        let (setting, operands) = match tool {
+            Tool::Merge => return self.merge.past_run(),
+            Tool::Format => (self.format.setting(), self.format.operands()),
+            Tool::Diff => (PageSetting::Diff, self.diff.operands()),
+            Tool::Patch => (self.patch.setting(), self.patch.operands()),
+            Tool::Validate => (self.validate.setting(), self.validate.operands()),
+            Tool::Create => (self.create.setting(), self.create.operands()),
+        };
+        PastRun {
+            setting,
+            inputs: operands.into_iter().map(|o| o.past_input()).collect(),
+        }
+    }
+
+    /// Put a page back as it was when `past` ran, show it, and, with `run`, run it: what
+    /// is asked of the app is given.
+    pub fn open_past(&mut self, ctx: &egui::Context, past: &PastRun, run: bool) -> Option<Request> {
+        let inputs = &past.inputs;
+        let request = match &past.setting {
+            PageSetting::Merge { filter } => {
+                let files: Vec<PathBuf> = past.files().map(Path::to_owned).collect();
+                let run = run && !files.is_empty();
+                self.merge.use_sample(files, filter, run)
+            }
+            PageSetting::Format(options) => self.format.open_past(*options, inputs, run),
+            PageSetting::Diff => self.diff.open_past(inputs, run),
+            PageSetting::Patch { merge_patch } => self.patch.open_past(*merge_patch, inputs, run),
+            PageSetting::Validate { check_formats } => {
+                self.validate.open_past(*check_formats, inputs, run)
+            }
+            PageSetting::Create(options) => self.create.open_past(*options, inputs, run),
+        };
+        self.show_tool(ctx, past.tool());
         request
     }
 
