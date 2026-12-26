@@ -423,12 +423,11 @@ it runs.
 
 ### Download a build
 
-Prebuilt Linux and Windows binaries are attached to each
-[GitHub Release](https://github.com/nujufas/jsonquery_gui/releases). For macOS
-the latest builds are those of
-[0.5.2](https://github.com/nujufas/jsonquery_gui/releases/tag/v0.5.2) (Apple
-silicon and Intel; not signed, so its notes say how to open one the first time);
-for a newer version, build it from source. An AUR
+Prebuilt Linux, Windows and macOS binaries are attached to each
+[GitHub Release](https://github.com/nujufas/jsonquery_gui/releases). Those for
+macOS (Apple silicon and Intel) are not signed by Apple, so macOS stops them the
+first time: in the folder you unpacked, run
+`xattr -d com.apple.quarantine jsonquery_gui jsonquery-mcp` once. An AUR
 package (`jsonquery-gui-bin`) is also available for Arch-based distros. To
 build the app yourself, see [Build from source](#build-from-source) below.
 

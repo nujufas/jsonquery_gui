@@ -1,7 +1,7 @@
 name: macOS build
 
 # Makes the macOS downloads, only when asked: from the Actions tab (Run workflow), or
-#   gh workflow run macos.yml -f ref=v0.6.0
+#   gh workflow run macos.yml -f ref=v0.6.1
 # The two tarballs and their checksums are kept with the run for 14 days
 # (gh run download); nothing is published.
 
