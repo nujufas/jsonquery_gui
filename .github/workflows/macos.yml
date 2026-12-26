@@ -1,0 +1,85 @@
+name: macOS build
+
+# Makes the macOS downloads, only when asked: from the Actions tab (Run workflow), or
+#   gh workflow run macos.yml -f ref=v0.6.0
+# The two tarballs and their checksums are kept with the run for 14 days
+# (gh run download); nothing is published.
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "Tag, branch or commit to build (empty = the branch the workflow is run on)"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  # The oldest macOS the programs start on.
+  MACOSX_DEPLOYMENT_TARGET: "11.0"
+
+jobs:
+  build:
+    name: ${{ matrix.arch }}
+    strategy:
+      fail-fast: false
+      matrix:
+        # Both on Apple silicon, whose Xcode builds for Intel too.
+        arch: [aarch64, x86_64]
+    runs-on: macos-latest
+    timeout-minutes: 60
+    env:
+      ARCH: ${{ matrix.arch }}
+      TARGET: ${{ matrix.arch }}-apple-darwin
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.arch }}-apple-darwin
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.arch }}
+
+      # The app, and jsonquery-mcp, which it looks for beside itself.
+      - name: Build
+        run: cargo build --release --locked --target "$TARGET" -p jsonquery_gui -p jsonquery-mcp
+
+      - name: Check the programs
+        run: |
+          case "$ARCH" in aarch64) want=arm64 ;; *) want="$ARCH" ;; esac
+          for program in jsonquery_gui jsonquery-mcp; do
+            file="target/$TARGET/release/$program"
+            test "$(lipo -archs "$file")" = "$want"
+            otool -l "$file" | grep -E 'minos|version 1[0-9]' | head -1
+            # Apple silicon refuses a program with no signature at all; the linker gives
+            # it an ad-hoc one, which stripping must not have broken. (Not a Developer ID.)
+            if [ "$ARCH" = aarch64 ]; then codesign --verify --verbose "$file"; fi
+          done
+          if [ "$ARCH" = aarch64 ]; then "target/$TARGET/release/jsonquery_gui" --version; fi
+
+      # Named and laid out like the Linux tarballs.
+      - name: Package
+        run: |
+          version="$(grep -m1 '^version' Cargo.toml | sed -E 's/.*"(.*)".*/\1/')"
+          name="jsonquery_gui-$version-macos-$ARCH"
+          mkdir -p "out/$name"
+          cp "target/$TARGET/release/jsonquery_gui" "target/$TARGET/release/jsonquery-mcp" README.md "out/$name/"
+          cd out
+          tar -czf "$name.tar.gz" "$name"
+          shasum -a 256 "$name.tar.gz" | tee "$name.tar.gz.sha256"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos-${{ matrix.arch }}
+          path: |
+            out/*.tar.gz
+            out/*.sha256
+          if-no-files-found: error
+          retention-days: 14
