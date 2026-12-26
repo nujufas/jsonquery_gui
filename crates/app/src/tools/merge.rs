@@ -496,7 +496,8 @@ fn file_row(
             ui.weak(detail);
         }
         ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
-            ui.add(egui::Label::new(file_name(path)).truncate())
+            let name = egui::Label::new(file_name(path)).truncate();
+            ui.add(name.show_tooltip_when_elided(false))
                 .on_hover_text(path.display().to_string());
         });
     });

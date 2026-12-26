@@ -453,12 +453,11 @@ impl Operand {
                     }
                 }
                 ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+                    // (Cut off, a label says all of itself on hover.)
                     if let Some(problem) = &self.problem {
-                        ui.add(egui::Label::new(RichText::new(problem).color(ERROR)).truncate())
-                            .on_hover_text(problem);
+                        ui.add(egui::Label::new(RichText::new(problem).color(ERROR)).truncate());
                     } else if let Some(name) = self.heading() {
-                        ui.add(egui::Label::new(RichText::new(&name).weak()).truncate())
-                            .on_hover_text(name);
+                        ui.add(egui::Label::new(RichText::new(&name).weak()).truncate());
                     }
                 });
             },

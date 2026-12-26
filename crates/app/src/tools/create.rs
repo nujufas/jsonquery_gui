@@ -1060,8 +1060,7 @@ fn pattern_editor(
             asked = Some(Ask::Change(Now::Found));
         }
         if let Some(problem) = problem {
-            ui.add(egui::Label::new(RichText::new(problem).color(ERROR)).truncate())
-                .on_hover_text(problem);
+            ui.add(egui::Label::new(RichText::new(problem).color(ERROR)).truncate());
         }
     });
     asked
@@ -1162,8 +1161,7 @@ fn enum_editor(
             asked = Some(Ask::Change(Now::Found));
         }
         if let Some(problem) = problem {
-            ui.add(egui::Label::new(RichText::new(problem).color(ERROR)).truncate())
-                .on_hover_text(problem);
+            ui.add(egui::Label::new(RichText::new(problem).color(ERROR)).truncate());
         }
     });
     let height = ui.min_rect().max.y - top;
