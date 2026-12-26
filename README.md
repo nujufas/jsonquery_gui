@@ -72,8 +72,8 @@ the app has open, through its MCP server. Built in Rust with
 
   <img src="docs/images/screenshot-workspace-drag.png" width="400" alt="A query being dragged onto a folder of the pane: the folder is outlined and a label says where the query will go">
 
-- **Auto-run** — tick it beside **Run** and the query runs as you type it. While what you
-  typed can't be read yet, the last results stay. It is off until you tick it.
+- **Auto-run** — the ⚡ beside **Run**: turn it on and the query runs as you type it. While
+  what you typed can't be read yet, the last results stay. It is off until you turn it on.
 - **History** — the clock at the right of the status bar shows the queries and tools you ran
   and the files and web addresses you opened, the newest first. Double-click one to open it
   again, or step through the queries with `Ctrl+Up` and `Ctrl+Down` in the query box. It
@@ -524,7 +524,7 @@ cargo run --release -p jsonquery_gui
    Pointer, `$.users[*].name` for JSONPath, or `users[?active].name` for
    JMESPath. New to one of them? The 📖 tutorial has short lessons for all
    four, and the 💡 autocomplete knows the document's keys.
-3. Press **Run** (or `Ctrl+Enter`), or tick **Auto-run**. Results stream into the right-hand
+3. Press **Run** (or `Ctrl+Enter`), or turn on **Auto-run** (⚡). Results stream into the right-hand
    panel — toggle it between **Tree** and **Text**, search it, pop it out
    into its own window, or save it.
 4. To merge, format, diff, patch or validate documents instead, open the 🛠

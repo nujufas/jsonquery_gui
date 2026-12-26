@@ -79,7 +79,7 @@ The app starts as you left it:
 - **the theme** (the button at the top right, which has the picture of the one that comes
   next): Dark, Dim, Soft or Light, Dark the first time;
 - **whether autocomplete suggestions are on** (the 💡 button), off the first time;
-- **whether a query runs as you type it** (*Auto-run*, beside Run), off the first time;
+- **whether a query runs as you type it** (*Auto-run*, the ⚡ beside Run), off the first time;
 - **the size of the window**, and whether it was maximized (the size it goes back to
   is the one it had before), 1200 × 800 the first time. A size that is bigger than
   the screen it opens on is brought down to the screen. The position is not kept:

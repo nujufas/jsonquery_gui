@@ -111,7 +111,7 @@ pub(super) fn lit(h: &Harness) -> Vec<egui::Rect> {
 }
 
 /// The colour a text near `at` is drawn in.
-fn color_near(h: &Harness, text: &str, at: egui::Pos2) -> egui::Color32 {
+pub(super) fn color_near(h: &Harness, text: &str, at: egui::Pos2) -> egui::Color32 {
     fn walk(shape: &egui::Shape, text: &str, out: &mut Vec<(egui::Pos2, egui::Color32)>) {
         match shape {
             egui::Shape::Vec(v) => v.iter().for_each(|s| walk(s, text, out)),

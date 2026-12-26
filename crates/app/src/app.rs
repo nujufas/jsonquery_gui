@@ -2519,19 +2519,7 @@ impl App {
                     self.run_query();
                 }
             }
-            // (Its name only where the row has the room, with the workspace's button after it.)
-            let after = if self.settings.interface.workspace == PaneView::Hidden {
-                90.0
-            } else {
-                150.0
-            };
-            let name = if ui.available_width() > QUERY_ROW_ENGINE_RESERVE - 90.0 + after {
-                "Auto-run"
-            } else {
-                ""
-            };
-            ui.checkbox(&mut self.settings.interface.auto_run, name)
-                .on_hover_text("Auto-run — runs the query as you type");
+            auto_run_button(ui, &mut self.settings.interface.auto_run);
 
             // With the workspace shown: the button that saves the query in it, and
             // where the query came from.
@@ -3311,6 +3299,22 @@ fn query_file_hovered(ctx: &egui::Context) -> bool {
 fn message(ui: &mut egui::Ui, color: egui::Color32, text: String) {
     let label = ui.colored_label(color, &text);
     text_menu::copy_only(&label, &text);
+}
+
+/// Small ⚡ button beside Run that has the query run as it is typed, dimmed while it is off,
+/// as the 💡 is.
+fn auto_run_button(ui: &mut egui::Ui, on: &mut bool) {
+    let icon = egui::RichText::new("⚡");
+    let (icon, does) = if *on {
+        (icon, "On: click to turn off.")
+    } else {
+        let dimmed = icon.color(ui.visuals().weak_text_color());
+        (dimmed, "Off: click to turn on.")
+    };
+    let tooltip = format!("Auto-run — runs the query as you type\n{does}");
+    if ui.button(icon).on_hover_text(tooltip).clicked() {
+        *on = !*on;
+    }
 }
 
 /// Small 💡 button for the (experimental) query-box autocomplete feature —

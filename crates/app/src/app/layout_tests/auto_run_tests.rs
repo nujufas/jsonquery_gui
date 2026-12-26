@@ -1,4 +1,4 @@
-//! *Auto-run* in the whole app: off until it is ticked, and then the query runs once it is
+//! *Auto-run* in the whole app: off until its ⚡ is pressed, and then the query runs once it is
 //! left alone for a moment, on a new document too; what was typed on the way is not in the
 //! history; and a query that cannot be read leaves the results as they were.
 
@@ -19,6 +19,11 @@ fn with_document(name: &str, settings: &str, document: &str) -> (Harness, PathBu
     (h, file)
 }
 
+/// The colour the icon `icon` is drawn in.
+fn color_of(h: &Harness, icon: &str) -> egui::Color32 {
+    super::workspace_drag_tests::color_near(h, icon, rect_of(h, icon).center())
+}
+
 /// Put `text` in the query box, as typing would, and let the pause go by.
 fn type_query(h: &mut Harness, text: &str) {
     h.app.query_text = text.to_owned();
@@ -34,15 +39,21 @@ fn results_are(h: &mut Harness, results: serde_json::Value) {
 }
 
 #[test]
-fn it_is_off_until_it_is_ticked_and_then_runs_what_is_there() {
+fn it_is_off_until_it_is_turned_on_and_then_runs_what_is_there() {
     let (mut h, file) = with_document("auto-off", "{}", r#"{"a": 1}"#);
-    assert!(is_drawn(&h, "Auto-run"), "{:?}", h.texts());
+    // Dimmed while it is off, as the bulb is, and as bright as the book while it is on.
+    let dimmed = h.ctx.global_style().visuals.weak_text_color();
+    assert_eq!(color_of(&h, "⚡"), dimmed);
     type_query(&mut h, ".a");
     h.pause(5.0);
     assert!(!h.app.query_running && h.app.last_query_elapsed.is_none());
 
-    press(&mut h, "Auto-run");
+    press(&mut h, "⚡");
     results_are(&mut h, serde_json::json!([1]));
+    h.pointer(600.0, 500.0);
+    h.settle();
+    assert_eq!(color_of(&h, "⚡"), color_of(&h, "📖"));
+    assert_ne!(color_of(&h, "⚡"), dimmed);
     // It is as it was left the next time.
     h.pause(3.0);
     let saved = std::fs::read_to_string(&file).unwrap();
@@ -50,7 +61,7 @@ fn it_is_off_until_it_is_ticked_and_then_runs_what_is_there() {
     let next = Harness::with_store(Store::at(Some(file.clone())));
     assert!(next.app.settings.interface.auto_run);
 
-    press(&mut h, "Auto-run");
+    press(&mut h, "⚡");
     type_query(&mut h, ".b");
     h.pause(2.0);
     assert_eq!(h.app.results, serde_json::json!([1]), "off again");
@@ -136,20 +147,22 @@ fn stepping_through_the_history_goes_on_from_where_it_is() {
 }
 
 #[test]
-fn the_row_has_room_for_it_beside_both_panes() {
+fn it_is_beside_run_with_both_panes_open_too() {
     let settings = r#"{"history": {"pane": "open"}, "workspace": {"pane": "open"}}"#;
     let (mut h, _) = start("auto-narrow", settings);
-    for (width, named) in [(1500.0, true), (1200.0, true), (900.0, true), (700.0, true)] {
+    for width in [1500.0, 1200.0, 900.0, 700.0] {
         h.screen.x = width;
         h.settle();
-        // The name is left out where there is no room, and then it is on hover.
-        assert_eq!(is_drawn(&h, "Auto-run"), named, "{width}");
-        if named {
-            let (name, engines) = (rect_of(&h, "Auto-run"), rect_of(&h, "Engine:"));
-            assert!(
-                name.right() < engines.left(),
-                "{width}: {name:?} {engines:?}"
-            );
-        }
+        let run = rect_of(&h, "Run  (Ctrl+Enter)");
+        let (icon, engines) = (rect_of(&h, "⚡"), rect_of(&h, "Engine:"));
+        assert!(
+            run.right() < icon.left() && icon.left() - run.right() < 20.0,
+            "{width}: {run:?} {icon:?}"
+        );
+        assert!((run.center().y - icon.center().y).abs() < 3.0, "{width}");
+        assert!(
+            icon.right() < engines.left(),
+            "{width}: {icon:?} {engines:?}"
+        );
     }
 }
