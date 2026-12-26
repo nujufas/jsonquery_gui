@@ -77,6 +77,16 @@ impl Format {
         self.run.finish(gen, result);
     }
 
+    /// The boxes of the page.
+    pub(super) fn operands(&self) -> Vec<&Operand> {
+        vec![&self.input]
+    }
+
+    /// A document from the workspace, in the box called `title`.
+    pub(super) fn open_document_in(&mut self, _title: &str, path: &std::path::Path) {
+        self.open_document(path);
+    }
+
     /// A document from the workspace, in the Input box.
     pub(super) fn open_document(&mut self, path: &std::path::Path) {
         self.input.load_file(path);

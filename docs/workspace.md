@@ -100,13 +100,24 @@ item is in; on the **empty part of the list**, to the top of the workspace.
   and so is what the Query row says, *from the workspace*. *Move to* in the menu of a
   row does the same without the mouse (a folder that the row cannot go into is dim).
 
-### Opening a query by dragging or dropping it
+### Opening an item by dragging, and a query file by dropping it
 
-- **Drag a query out of the list onto the query pane**: the pane is outlined, a label
-  beside the pointer says *Open “logins” as the query*, and let go, it is opened as a
-  double click on it opens it (its language is chosen, and the Query row says where it
-  came from). Nothing is moved. A schema, a patch, a document, a web address or a
-  folder is not opened that way, and is not lit there; **Esc** puts the row back.
+- **Drag an item out of the list into the window**: the place it belongs in is
+  outlined, a label beside the pointer says what would be done, and let go, it is opened
+  there as a double click on it opens it. Nothing is moved, and **only the item itself
+  is used**: of a query, a schema or a patch with a sample, the sample is left out (use
+  *Open with sample* for that).
+
+  | Item | Put down on | Label |
+  | --- | --- | --- |
+  | query | the query pane (else the whole window beside the list; its tab is brought in front) | *Open “logins” as the query* |
+  | document | the Source: its row, or its panel under the row; with a tool's page in front, **the box that takes JSON** it is put down on (Format's Input, Diff's Left or Right, Validate's Document or Schema, Patch's Document or Patch, Create Schema's Document), else the page, which takes it as a dropped file does | *Open “rows” as the Source*, *Open “rows” in the Schema box* |
+  | schema | the window: Validate Schema is shown, the schema in its box | *Use “orders” as the schema* |
+  | patch | the window: Patch JSON is shown, the patch in its box | *Use “bump” as the patch* |
+  | web address | the Source: its row, or its panel | *Load “status” from the web* |
+
+  A folder is not opened that way, and is not lit there; let go over the list, a row is
+  moved as before. **Esc** puts the row back.
 - **Drop a query file on the window**: a file whose name ends in `.jq`, `.jsonpath`,
   `.jmespath` or `.jsonptr`, from the file manager or from anywhere, goes in the query
   box, in the language that the end says, and the box is outlined while the file is over

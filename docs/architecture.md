@@ -522,10 +522,11 @@ window to be drawn again every frame it is shown, because egui forgets, at the n
 what an earlier frame asked for, and a window nobody touches is not drawn at all.
 
 The button that shows the pane is the first thing in the status bar, before the status
-text (`App::status_bar`). A query is also put in the box from outside the pane: a query
-that is carried out of the list and let go over the query pane (`Env::query_area`, the
-rectangle the app drew it in last frame) is opened as a double click opens it (`tree.rs`,
-`carry`), and a file dropped on a window (`App::handle_drag_and_drop`) whose name ends in
+text (`App::status_bar`). An item is also opened from outside the pane: one that is
+carried out of the list and let go over the place it belongs in (`Env::places`, the
+rectangles the app drew last frame: the window beside the pane, the query pane, the
+Source's row and panel; `drag::target` says which one a kind of item takes; a document over a tool page also has the boxes of that page, `Tools::box_areas`, each `Operand` noting where it was drawn) is opened as a double
+click opens it, without its sample (`tree.rs`, `carry`), and a query file dropped on a window (`App::handle_drag_and_drop`) whose name ends in
 a query's (`workspace::query_language_of`) goes in the box through the same
 `App::put_query`. The windows are not told where in them a file is let go (winit 0.30
 has no position for a drop), so which pane a dropped file is for is the file's to say.

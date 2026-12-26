@@ -69,6 +69,9 @@ pub(super) struct Operand {
     takes_documents_on_disk: bool,
     /// The part of the text the page points out, until it is edited.
     mark: Option<Mark>,
+    /// Where the box was drawn, and in which frame: what a document carried out of the
+    /// workspace is put down on.
+    area: Option<(u64, egui::Rect)>,
 }
 
 impl Operand {
@@ -86,7 +89,16 @@ impl Operand {
             problem: None,
             takes_documents_on_disk: false,
             mark: None,
+            area: None,
         }
+    }
+
+    /// Where the box (its title row and the box) was drawn, if that was in this frame
+    /// or the one before.
+    pub fn area_at(&self, frame: u64) -> Option<egui::Rect> {
+        self.area
+            .filter(|(at, _)| frame.saturating_sub(*at) <= 1)
+            .map(|(_, rect)| rect)
     }
 
     /// A box for a page that can work on a document kept as its file, however big.
@@ -353,6 +365,10 @@ impl Operand {
     /// what the box holds changed. `drop_target` says a dragged file would land
     /// here, which the box shows.
     pub fn ui(&mut self, ui: &mut egui::Ui, env: &Env, drop_target: bool) -> bool {
+        self.area = Some((
+            ui.ctx().cumulative_frame_nr(),
+            ui.available_rect_before_wrap(),
+        ));
         let mut changed = self.title_row(ui, env);
 
         let dragging = ui.ctx().input(|i| !i.raw.hovered_files.is_empty());

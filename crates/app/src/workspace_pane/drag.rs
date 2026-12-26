@@ -6,8 +6,12 @@
 //! letting go there does nothing — nor does letting go outside the list, or Escape.
 //! The moving itself is `Workspace::move_to`, the same as the menu's *Move to*.
 //!
-//! A query can also be carried out of the list and put down on the query pane, which is
-//! lit, and it is opened there, as a double click on it opens it.
+//! An item can also be carried out of the list and put down in the window, where it
+//! belongs: a query on the query pane, a document on the Source (or on the page of the
+//! tool in front, which takes it), a schema or a patch on the page of the tool that uses
+//! it (which is shown). The place is lit, and the item is opened there, as a double click
+//! on it opens it — without its sample: a sample is only the item's example, and what is
+//! put down is the item.
 //!
 //! This file has what can be said without a window — what a drop would do, what the
 //! carried row says, when a folder opens, how fast the list scrolls — and the few
@@ -17,7 +21,9 @@ use std::sync::Arc;
 
 use eframe::egui::{self, vec2, Pos2, Rect, Stroke, StrokeKind};
 
-use crate::workspace::{last_part, parent_of};
+use super::Front;
+use crate::tools::Tool;
+use crate::workspace::{last_part, parent_of, ItemKind};
 
 /// How long the pointer rests on a shut folder, carrying a row, before it opens.
 pub(super) const OPEN_AFTER: f64 = 0.7;
@@ -76,10 +82,68 @@ pub(super) fn verdict(carried: &Carried, folder: &str) -> Verdict {
     Verdict::Moves
 }
 
-/// What the row that is carried says, over the query pane, where it would be opened:
+/// Where in the window the app lends the pane for a drop, as last drawn.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Places {
+    /// Everything beside the pane (and above the status bar).
+    pub main: Option<Rect>,
+    /// The query pane, while it is in the window.
+    pub query: Option<Rect>,
+    /// The Source's row, while it is in the window.
+    pub source: Option<Rect>,
+    /// The Source panel, while it is in the window (the big one, under the row).
+    pub source_panel: Option<Rect>,
+}
+
+/// What an item carried out of the list may be put down on, as drawn last, and the page
+/// that is in front.
+pub(super) struct Drops<'a> {
+    pub places: &'a Places,
+    /// The boxes of the tool page in front, by title.
+    pub boxes: &'a [(&'static str, Rect)],
+    pub front: Front,
+}
+
+/// Where an item of `kind` is put down to be opened, with `front` the page that is
+/// shown: its own place if the window has it, else the whole window beside the pane
+/// (opening it shows the page it belongs to).
+pub(super) fn target(kind: ItemKind, front: Front, places: &Places, at: Pos2) -> Option<Rect> {
+    match kind {
+        ItemKind::Query(_) => places.query.or(places.main),
+        // The Source is the row on top and the panel under it: the one that is under
+        // the pointer.
+        ItemKind::Document | ItemKind::Url if front == Front::Query => {
+            let own = [places.source, places.source_panel];
+            if own.iter().any(Option::is_some) {
+                own.into_iter().flatten().find(|r| r.contains(at))
+            } else {
+                places.main
+            }
+        }
+        _ => places.main,
+    }
+}
+
+/// What the row that is carried says, over the place where it would be opened:
 /// `Open “slow requests” as the query`.
-pub(super) fn open_text(carried: &Carried) -> String {
-    format!("Open “{}” as the query", carried.name)
+pub(super) fn put_text(kind: ItemKind, front: Front, name: &str) -> String {
+    match kind {
+        ItemKind::Query(_) => format!("Open “{name}” as the query"),
+        ItemKind::Schema => format!("Use “{name}” as the schema"),
+        ItemKind::Patch => format!("Use “{name}” as the patch"),
+        ItemKind::Url => format!("Load “{name}” from the web"),
+        ItemKind::Document => match front {
+            Front::Query => format!("Open “{name}” as the Source"),
+            Front::Tool(Tool::Merge) => format!("Add “{name}” to Merge JSON"),
+            Front::Tool(tool) => format!("Open “{name}” in {}", tool.label()),
+        },
+    }
+}
+
+/// What the row that is carried says over a box of a tool's page: `Open “rows” in the
+/// Schema box`.
+pub(super) fn put_in_text(name: &str, title: &str) -> String {
+    format!("Open “{name}” in the {title} box")
 }
 
 /// Where `folder` is said to be: its path with spaces round the slashes, as the
@@ -190,14 +254,14 @@ pub(super) fn light_list(ui: &egui::Ui, list: Rect) {
     );
 }
 
-/// The query pane, outlined as the place where a query that is carried would be opened. It
-/// is drawn in front of everything, the pane being one the list is not in.
-pub(super) fn light_query(ui: &egui::Ui, area: Rect) {
+/// The place where what is carried would be opened, outlined. It is drawn in front of
+/// everything, the place being one the list is not in.
+pub(super) fn light_place(ui: &egui::Ui, area: Rect) {
     let visuals = ui.visuals();
     ui.ctx()
         .layer_painter(egui::LayerId::new(
             egui::Order::Foreground,
-            egui::Id::new("workspace_query_target"),
+            egui::Id::new("workspace_put_target"),
         ))
         .rect_stroke(
             area.shrink(0.75),
@@ -315,12 +379,88 @@ mod tests {
     }
 
     #[test]
-    fn over_the_query_pane_the_ghost_says_that_the_query_would_be_opened() {
-        let slow = Carried {
-            name: "slow requests".to_owned(),
-            ..item("Logs/slow requests.jq")
+    fn over_its_place_the_ghost_says_where_the_item_would_be_opened() {
+        use crate::tools::Tool;
+        let q = ItemKind::Query(jsonquery_query::Kind::Jq);
+        assert_eq!(
+            put_text(q, Front::Query, "slow requests"),
+            "Open “slow requests” as the query"
+        );
+        assert_eq!(
+            put_text(ItemKind::Schema, Front::Query, "s"),
+            "Use “s” as the schema"
+        );
+        assert_eq!(
+            put_text(ItemKind::Patch, Front::Query, "p"),
+            "Use “p” as the patch"
+        );
+        assert_eq!(
+            put_text(ItemKind::Url, Front::Query, "u"),
+            "Load “u” from the web"
+        );
+        assert_eq!(
+            put_text(ItemKind::Document, Front::Query, "d"),
+            "Open “d” as the Source"
+        );
+        assert_eq!(
+            put_text(ItemKind::Document, Front::Tool(Tool::Merge), "d"),
+            "Add “d” to Merge JSON"
+        );
+        assert_eq!(
+            put_text(ItemKind::Document, Front::Tool(Tool::Diff), "d"),
+            "Open “d” in Diff JSON"
+        );
+    }
+
+    #[test]
+    fn each_kind_has_its_own_place_and_the_window_beside_the_pane_when_that_is_not_there() {
+        use crate::tools::Tool;
+        let r = |n: f32| Rect::from_min_size(Pos2::new(n * 20.0, n * 20.0), vec2(10.0, 10.0));
+        let all = Places {
+            main: Some(r(1.0)),
+            query: Some(r(2.0)),
+            source: Some(r(3.0)),
+            source_panel: Some(r(4.0)),
         };
-        assert_eq!(open_text(&slow), "Open “slow requests” as the query");
+        let at = |rect: Option<Rect>| rect.unwrap().center();
+        let q = ItemKind::Query(jsonquery_query::Kind::Jq);
+        assert_eq!(target(q, Front::Query, &all, at(all.query)), all.query);
+        // The Source is the row and the panel under it: the one the pointer is on.
+        for kind in [ItemKind::Document, ItemKind::Url] {
+            assert_eq!(target(kind, Front::Query, &all, at(all.source)), all.source);
+            assert_eq!(
+                target(kind, Front::Query, &all, at(all.source_panel)),
+                all.source_panel
+            );
+            // Not on the Query box, nor on Results: the Source is not there.
+            assert_eq!(target(kind, Front::Query, &all, at(all.query)), None);
+        }
+        assert_eq!(
+            target(ItemKind::Schema, Front::Query, &all, at(all.main)),
+            all.main
+        );
+        assert_eq!(
+            target(ItemKind::Patch, Front::Query, &all, at(all.main)),
+            all.main
+        );
+        // A page of a tool in front takes the document itself.
+        let page = Front::Tool(Tool::Format);
+        assert_eq!(
+            target(ItemKind::Document, page, &all, at(all.main)),
+            all.main
+        );
+        // Without the query pane or the Source in the window, the window is the place.
+        let bare = Places {
+            main: all.main,
+            ..Places::default()
+        };
+        let here = at(all.main);
+        assert_eq!(target(q, Front::Query, &bare, here), all.main);
+        assert_eq!(
+            target(ItemKind::Document, Front::Query, &bare, here),
+            all.main
+        );
+        assert_eq!(target(q, Front::Query, &Places::default(), here), None);
     }
 
     #[test]

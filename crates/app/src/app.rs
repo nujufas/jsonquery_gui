@@ -124,7 +124,12 @@ const QUERY_ROW_ENGINE_RESERVE: f32 = 340.0;
 macro_rules! workspace_env {
     ($app:expr) => {
         workspace_pane::Env {
-            query_area: $app.seen_query_rect,
+            places: workspace_pane::Places {
+                main: $app.seen_main_rect,
+                query: $app.seen_query_rect,
+                source: $app.seen_source_rect,
+                source_panel: $app.seen_source_panel,
+            },
             query_text: &$app.query_text,
             engine: $app
                 .query_engine
@@ -223,6 +228,11 @@ pub struct App {
     /// Where the query panel was drawn last, for the workspace pane: a query carried
     /// from its list and put down there is opened. None while it is not in the window.
     seen_query_rect: Option<egui::Rect>,
+    /// What is in the window beside the workspace pane, and where the Source's row was drawn
+    /// last: the places an item carried out of the pane is put down.
+    seen_main_rect: Option<egui::Rect>,
+    seen_source_rect: Option<egui::Rect>,
+    seen_source_panel: Option<egui::Rect>,
     /// A window opened at a saved size was checked against its screen.
     window_checked: bool,
     /// What the window and its panes measured when last seen, and since when (in
@@ -556,6 +566,9 @@ impl App {
             seen_query_height: None,
             seen_source_share: None,
             seen_query_rect: None,
+            seen_main_rect: None,
+            seen_source_rect: None,
+            seen_source_panel: None,
             window_checked: false,
             layout_seen: None,
             maximize_asked: false,
@@ -3501,13 +3514,17 @@ impl App {
         }
         egui::Panel::bottom("status_bar").show(ui, |ui| self.status_bar(ui));
         self.workspace_panel(ui);
+        self.seen_source_rect = None;
+        self.seen_source_panel = None;
         if !docked {
-            egui::Panel::top("toolbar").show(ui, |ui| self.toolbar(ui));
+            let bar = egui::Panel::top("toolbar").show(ui, |ui| self.toolbar(ui));
+            self.seen_source_rect = Some(bar.response.rect);
         }
         // (A tab that was clicked just now is in front already.)
         let page = self.tools.page_in_front();
         if docked && !page {
-            egui::Panel::top("source_bar").show(ui, |ui| self.toolbar(ui));
+            let bar = egui::Panel::top("source_bar").show(ui, |ui| self.toolbar(ui));
+            self.seen_source_rect = Some(bar.response.rect);
         }
         if !page && !self.dock.is_popped(Pane::Query) {
             let query = egui::Panel::top("query_bar")
@@ -3577,6 +3594,7 @@ impl App {
                     self.seen_source_share = Some(source.response.rect.width() / width);
                 }
                 let results = egui::CentralPanel::default().show(ui, |ui| self.results_pane(ui));
+                self.seen_source_panel = Some(source.response.rect);
                 self.dock.note_docked(Pane::Source, source.response.rect);
                 self.dock.note_docked(Pane::Results, results.response.rect);
                 self.note_panel_click(&ctx, PanelKind::Source, source.response.rect);
@@ -3585,6 +3603,7 @@ impl App {
             Central::SourceOnly => {
                 let source = egui::CentralPanel::default()
                     .show(ui, |ui| self.source_pane(ui, hovering_drop));
+                self.seen_source_panel = Some(source.response.rect);
                 self.dock.note_docked(Pane::Source, source.response.rect);
                 self.note_panel_click(&ctx, PanelKind::Source, source.response.rect);
             }
@@ -3606,6 +3625,7 @@ impl App {
         let view = self.settings.interface.workspace;
         if view == WorkspaceView::Hidden {
             self.seen_workspace_width = None;
+            self.seen_main_rect = None;
             return;
         }
         let ctx = ui.ctx().clone();
@@ -3638,6 +3658,8 @@ impl App {
                 .frame(frame)
                 .show(ui, |ui| self.workspace_pane.rail(ui, room));
         }
+        // What is left beside the pane is where its items are put down.
+        self.seen_main_rect = Some(ui.available_rect_before_wrap());
         self.apply_workspace_actions(&ctx);
     }
 
@@ -3675,6 +3697,9 @@ impl App {
                         self.tools.show_query();
                         self.open_file(path);
                     }
+                }
+                workspace_pane::Action::OpenDocumentIn { tool, title, path } => {
+                    self.tools.open_document_in(ctx, tool, title, &path);
                 }
                 workspace_pane::Action::OpenUrl(url) => {
                     self.tools.show_query();

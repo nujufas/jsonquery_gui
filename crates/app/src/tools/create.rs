@@ -243,6 +243,16 @@ impl Create {
         request
     }
 
+    /// The boxes of the page.
+    pub(super) fn operands(&self) -> Vec<&Operand> {
+        vec![&self.document]
+    }
+
+    /// A document from the workspace, in the box called `title`.
+    pub(super) fn open_document_in(&mut self, _title: &str, path: &std::path::Path) {
+        self.open_document(path);
+    }
+
     /// A document from the workspace, in the Document box.
     pub(super) fn open_document(&mut self, path: &std::path::Path) {
         self.document.load_file(path);

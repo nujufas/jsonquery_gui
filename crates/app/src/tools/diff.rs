@@ -111,6 +111,22 @@ impl Diff {
             .find(|o| o.title() == title)
     }
 
+    /// The boxes of the page.
+    pub(super) fn operands(&self) -> Vec<&Operand> {
+        vec![&self.left, &self.right]
+    }
+
+    /// A document from the workspace, in the box called `title`.
+    pub(super) fn open_document_in(&mut self, title: &str, path: &std::path::Path) {
+        let side = if title == self.left.title() {
+            Side::Left
+        } else {
+            Side::Right
+        };
+        self.operand_of(side).load_file(path);
+        self.invalidate();
+    }
+
     fn operand_of(&mut self, side: Side) -> &mut Operand {
         match side {
             Side::Left => &mut self.left,

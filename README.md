@@ -63,7 +63,7 @@ the app has open, through its MCP server. Built in Rust with
   Run) saves what is in the box, with the Source as its sample if you want. It is a
   plain folder (`~/.jsonquery/workspace`, or one you choose) of ordinary files, so an
   editor, a file manager and `git` work on it; **drag** a row onto a folder to move it
-  there, or a query onto the query box to open it; **Export** and **Import** move it
+  there, or an item out onto the window to open it where it belongs (a query on the query box, a document on the Source, a schema or a patch in its tool); **Export** and **Import** move it
   between computers, and each item keeps an id and a SHA-256, not shown, for what
   comes later. Until you show it the window is as it always was. See
   [docs/workspace.md](docs/workspace.md).

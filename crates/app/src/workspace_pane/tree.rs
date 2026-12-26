@@ -23,6 +23,11 @@ pub(super) enum Event {
         path: String,
         with_sample: bool,
     },
+    /// Open a document in the box called so on the page in front.
+    OpenIn {
+        path: String,
+        title: &'static str,
+    },
     StartRename(String),
     FinishRename {
         path: String,
@@ -210,10 +215,10 @@ impl WorkspacePane {
         &mut self,
         ui: &mut egui::Ui,
         height: f32,
-        query_area: Option<Rect>,
-        front: Front,
+        drops: &drag::Drops,
         events: &mut Vec<Event>,
     ) {
+        let front = drops.front;
         // The folders at the top start open, once for each workspace that is read.
         if !self.opened_first_level {
             if let Some(ws) = &self.workspace {
@@ -266,30 +271,31 @@ impl WorkspacePane {
             })
             .inner;
         self.renaming = renaming;
-        self.carry(ui, list, query_area, carried, events);
+        self.carry(ui, list, drops, carried, events);
     }
 
-    /// Whether `carried` is a query, which may be put down on the query pane (a folder is
-    /// not an item, so it is not).
-    fn carries_a_query(&self, carried: &Carried) -> bool {
+    /// What kind of item `carried` is; none for a folder, which is not put down in the
+    /// window.
+    fn kind_carried(&self, carried: &Carried) -> Option<ItemKind> {
         self.workspace
             .as_ref()
             .and_then(|ws| ws.item(&carried.path))
-            .is_some_and(|item| matches!(item.kind, ItemKind::Query(_)))
+            .map(|item| item.kind)
     }
 
     /// What is done with a row that is being carried: where it would go is lit and
     /// said beside the pointer, a shut folder it rests on is opened, and let go, it is
-    /// put there. A query that is carried over the query pane (`query_area`) is opened
-    /// there instead.
+    /// put there. An item that is carried over the place it belongs in (`places`) is
+    /// opened there instead, without its sample.
     fn carry(
         &mut self,
         ui: &egui::Ui,
         list: Rect,
-        query_area: Option<Rect>,
+        drops: &drag::Drops,
         carried: Option<std::sync::Arc<Carried>>,
         events: &mut Vec<Event>,
     ) {
+        let (places, boxes, front) = (drops.places, drops.boxes, drops.front);
         let ctx = ui.ctx();
         let Some(carried) = carried else {
             self.dwell = None;
@@ -304,12 +310,19 @@ impl WorkspacePane {
             return;
         }
         let pointer = ctx.pointer_interact_pos();
-        // Over the query pane, a query that is carried would be opened.
-        let onto_query = pointer
-            .zip(query_area)
-            .filter(|(at, area)| area.contains(*at))
-            .filter(|_| self.carries_a_query(&carried))
-            .map(|(_, area)| area);
+        // Over the place where it belongs, an item that is carried would be opened.
+        let kind = self.kind_carried(&carried);
+        // A document goes in the box of the page that it is put down on, if it is on one.
+        let onto = kind.and_then(|kind| {
+            let at = pointer?;
+            if kind == ItemKind::Document {
+                if let Some((title, area)) = boxes.iter().find(|(_, area)| area.contains(at)) {
+                    return Some((kind, *area, Some(*title)));
+                }
+            }
+            let area = drag::target(kind, front, places, at)?;
+            area.contains(at).then_some((kind, area, None))
+        });
         // Where the pointer is: outside the list, or in it — on a row, or not.
         let over: Option<Option<Spot>> = pointer
             .filter(|at| list.contains(*at))
@@ -319,11 +332,17 @@ impl WorkspacePane {
             .map(|spot| spot.as_ref().map(|s| s.folder.clone()).unwrap_or_default());
         let verdict = folder.as_deref().map(|f| drag::verdict(&carried, f));
         if released {
-            if onto_query.is_some() {
+            if let Some((_, _, into)) = onto {
                 events.push(Event::Select(carried.path.clone()));
-                events.push(Event::Open {
-                    path: carried.path.clone(),
-                    with_sample: false,
+                events.push(match into {
+                    Some(title) => Event::OpenIn {
+                        path: carried.path.clone(),
+                        title,
+                    },
+                    None => Event::Open {
+                        path: carried.path.clone(),
+                        with_sample: false,
+                    },
                 });
             } else if let (Some(folder), Some(Verdict::Moves)) = (&folder, verdict) {
                 events.push(Event::MoveTo {
@@ -359,12 +378,14 @@ impl WorkspacePane {
                 (drag::OPEN_AFTER - (now - since)).max(0.0) as f32 + 0.02,
             );
         }
-        if let Some(area) = onto_query {
-            drag::light_query(ui, area);
+        if let Some((_, area, _)) = onto {
+            drag::light_place(ui, area);
         }
         if let Some(at) = pointer {
-            let text = if onto_query.is_some() {
-                drag::open_text(&carried)
+            let text = if let Some((_, _, Some(title))) = onto {
+                drag::put_in_text(&carried.name, title)
+            } else if let Some((kind, _, _)) = onto {
+                drag::put_text(kind, front, &carried.name)
             } else {
                 drag::ghost_text(&carried, folder.as_deref().zip(verdict))
             };
@@ -688,6 +709,15 @@ impl WorkspacePane {
                 }
                 Event::Select(path) => self.selected = Some(path),
                 Event::Open { path, with_sample } => self.open_item(ctx, &path, with_sample),
+                Event::OpenIn { path, title } => {
+                    if let (Front::Tool(tool), Some(ws)) = (env.front, &self.workspace) {
+                        if let Some(item) = ws.item(&path) {
+                            let path = ws.abs(&item.path);
+                            self.actions
+                                .push(Action::OpenDocumentIn { tool, title, path });
+                        }
+                    }
+                }
                 Event::StartRename(path) => {
                     let name = self
                         .workspace

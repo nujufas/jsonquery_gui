@@ -84,6 +84,21 @@ impl Validate {
         self.start()
     }
 
+    /// The boxes of the page.
+    pub(super) fn operands(&self) -> Vec<&Operand> {
+        vec![&self.document, &self.schema]
+    }
+
+    /// A document from the workspace, in the box called `title`.
+    pub(super) fn open_document_in(&mut self, title: &str, path: &std::path::Path) {
+        if title == self.schema.title() {
+            self.schema.load_file(path);
+        } else {
+            self.document.load_file(path);
+        }
+        self.changed();
+    }
+
     /// A document from the workspace, in the Document box.
     pub(super) fn open_document(&mut self, path: &std::path::Path) {
         self.document.load_file(path);

@@ -427,6 +427,38 @@ impl Tools {
         self.show_tool(ctx, tool);
     }
 
+    /// Where the boxes of `tool`'s page were drawn, as of `frame`, by title: what a
+    /// document carried out of the workspace may be put down on (Merge has none: its list
+    /// is the whole page).
+    pub fn box_areas(&self, tool: Tool, frame: u64) -> Vec<(&'static str, egui::Rect)> {
+        let operands = match tool {
+            Tool::Merge => Vec::new(),
+            Tool::Format => self.format.operands(),
+            Tool::Diff => self.diff.operands(),
+            Tool::Patch => self.patch.operands(),
+            Tool::Validate => self.validate.operands(),
+            Tool::Create => self.create.operands(),
+        };
+        operands
+            .into_iter()
+            .filter_map(|o| Some((o.title(), o.area_at(frame)?)))
+            .collect()
+    }
+
+    /// Open the document in the file `path`, from the workspace, in the box called
+    /// `title` on `tool`'s page, and show the page.
+    pub fn open_document_in(&mut self, ctx: &egui::Context, tool: Tool, title: &str, path: &Path) {
+        match tool {
+            Tool::Merge => self.merge.add([path.to_owned()]),
+            Tool::Format => self.format.open_document_in(title, path),
+            Tool::Diff => self.diff.open_document_in(title, path),
+            Tool::Patch => self.patch.open_document_in(title, path),
+            Tool::Validate => self.validate.open_document_in(title, path),
+            Tool::Create => self.create.open_document_in(title, path),
+        }
+        self.show_tool(ctx, tool);
+    }
+
     /// Fill `tool`'s page with `files`, in the order of its boxes (Diff: the left and
     /// the right; Patch: the document and the patch; Validate: the document and the
     /// schema; Merge: its list), show the page, and run it once every box it needs is

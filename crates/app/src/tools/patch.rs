@@ -61,6 +61,21 @@ impl Patch {
             .find(|o| o.title() == title)
     }
 
+    /// The boxes of the page.
+    pub(super) fn operands(&self) -> Vec<&Operand> {
+        vec![&self.document, &self.patch]
+    }
+
+    /// A document from the workspace, in the box called `title`.
+    pub(super) fn open_document_in(&mut self, title: &str, path: &Path) {
+        if title == self.patch.title() {
+            self.patch.load_file(path);
+        } else {
+            self.document.load_file(path);
+        }
+        self.run.clear();
+    }
+
     /// A document from the workspace, in the Document box.
     pub(super) fn open_document(&mut self, path: &Path) {
         self.document.load_file(path);

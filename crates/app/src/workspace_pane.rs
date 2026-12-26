@@ -28,6 +28,7 @@
 //! export and ask, `icons.rs` the pictures.
 
 mod drag;
+pub use drag::Places;
 mod forms;
 #[cfg(feature = "mcp")]
 pub(crate) use forms::civil_from_days;
@@ -141,6 +142,12 @@ pub enum Action {
     },
     /// Open this file as the Source.
     OpenDocument(PathBuf),
+    /// Open this file in the box called `title` on the page of `tool`, which is shown.
+    OpenDocumentIn {
+        tool: Tool,
+        title: &'static str,
+        path: PathBuf,
+    },
     /// Load this web address as the Source, as if it had been typed in the Source field
     /// and Load pressed.
     OpenUrl(String),
@@ -164,10 +171,8 @@ pub enum Front {
 
 /// What the app lends the pane for a frame.
 pub struct Env<'a> {
-    /// Where the query pane was drawn last: a query that is carried from the list and
-    /// put down there is opened. None while it is not in the window (popped out, or
-    /// behind the page of a tool).
-    pub query_area: Option<egui::Rect>,
+    /// Where an item that is carried from the list may be put down, as drawn last.
+    pub places: Places,
     pub query_text: &'a str,
     /// The language the query box runs its text as.
     pub engine: Engine,
@@ -416,7 +421,17 @@ impl WorkspacePane {
                 self.notice_ui(ui);
             });
         let list = ui.available_height().max(40.0);
-        self.tree_ui(ui, list, env.query_area, env.front, &mut events);
+        // The boxes of the page in front, which a document may be put down on.
+        let boxes = match env.front {
+            Front::Tool(tool) => env.tools.box_areas(tool, ctx.cumulative_frame_nr()),
+            Front::Query => Vec::new(),
+        };
+        let drops = drag::Drops {
+            places: &env.places,
+            boxes: &boxes,
+            front: env.front,
+        };
+        self.tree_ui(ui, list, &drops, &mut events);
         self.apply(&ctx, env, events);
     }
 
