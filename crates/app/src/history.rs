@@ -528,6 +528,12 @@ impl History {
         })
     }
 
+    /// The query box, with `text` in it, is being stepped through the queries, or was given
+    /// this one from the list.
+    pub fn is_walking(&self, text: &str) -> bool {
+        self.walk.as_ref().is_some_and(|walk| walk.shown == text)
+    }
+
     /// Step the query box, which has `text` in it with `chosen` as its language, to the
     /// query before (`older`) or after the one it shows. What it is to have; none if there
     /// is no further to go. After the newest comes what was in the box before.

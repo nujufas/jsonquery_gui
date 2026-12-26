@@ -83,6 +83,8 @@ pub struct Interface {
     pub dark: bool,
     /// The query box suggests as you type (💡).
     pub autocomplete: bool,
+    /// The query runs by itself as it is typed.
+    pub auto_run: bool,
     /// The size (width, height, in points) the window had when it was not
     /// maximized; none while it is the one the app starts with.
     pub window: Option<[f32; 2]>,
@@ -113,6 +115,7 @@ impl Default for Interface {
         Self {
             dark: true,
             autocomplete: QuerySuggest::default().enabled,
+            auto_run: false,
             window: None,
             maximized: false,
             query_height: None,
@@ -143,6 +146,9 @@ impl Interface {
         }
         if self.autocomplete != default.autocomplete {
             root.insert("autocomplete".to_owned(), Value::from(self.autocomplete));
+        }
+        if self.auto_run {
+            root.insert("auto_run".to_owned(), Value::from(true));
         }
         if self.tools_docked != default.tools_docked {
             root.insert("tools".to_owned(), Value::from("docked"));
@@ -215,6 +221,13 @@ impl Interface {
             Some(Value::Bool(on)) => interface.autocomplete = *on,
             Some(other) => notes.push(format!(
                 "autocomplete: {other} is not true or false, so the default is used"
+            )),
+        }
+        match root.get("auto_run") {
+            None => {}
+            Some(Value::Bool(on)) => interface.auto_run = *on,
+            Some(other) => notes.push(format!(
+                "auto_run: {other} is not true or false, so the query does not run by itself"
             )),
         }
         match root.get("tools") {
@@ -415,6 +428,7 @@ mod tests {
         let interface = Interface {
             dark: false,
             autocomplete: true,
+            auto_run: true,
             window: Some([1366.0, 768.0]),
             maximized: true,
             query_height: Some(150.0),
@@ -465,6 +479,16 @@ mod tests {
         let (interface, notes) = read(json!({"autocomplete": "yes"}));
         assert_eq!(interface.autocomplete, Interface::default().autocomplete);
         assert_eq!(notes.len(), 1);
+    }
+
+    #[test]
+    fn the_query_runs_by_itself_only_if_that_was_asked_for() {
+        assert_eq!(written(&Interface::default()), json!({}));
+        assert!(!read(json!({})).0.auto_run);
+        assert!(read(json!({"auto_run": true})).0.auto_run);
+        let (interface, notes) = read(json!({"auto_run": 1}));
+        assert!(!interface.auto_run);
+        assert_eq!(notes.len(), 1, "{notes:?}");
     }
 
     #[test]

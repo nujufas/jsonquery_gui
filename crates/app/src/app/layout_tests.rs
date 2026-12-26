@@ -9,6 +9,7 @@ use crate::scratch_dir::{ScratchDir, ScratchFile};
 use egui::containers::panel::PanelState;
 use std::collections::HashMap;
 
+mod auto_run_tests;
 mod help_tests;
 mod history_tests;
 mod launch_tests;

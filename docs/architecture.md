@@ -409,7 +409,7 @@ it is used:
   and `jsonquery_query::lazy::Limits`, so that there is one place a default is
   changed), and how a size is typed and written (`parse_size`, `size_text`).
 - **`settings/interface.rs`** — what the window looks like: the theme, whether the
-  query box suggests, the size of the window and of the query panel and Source.
+  query box suggests and runs what is typed, the size of the window and of the query panel and Source.
 - **`settings.rs`** — `Settings` (both), and `Store`, which reads and writes the
   one file, `~/.jsonquery/settings.json` (`JSONQUERY_HOME`), writing only what
   differs from the defaults, and never failing the app: what cannot be read or
@@ -555,6 +555,17 @@ what stands between the two. It asks for things through its own `Action`s, takes
 workspace pane's tags, pictures and places to put a row down on (`drag::landing`), and looks
 for files that are gone on a thread of its own. When a pane at a side is shown, hidden or
 dragged, Source and Results keep their shares of what is left (`seen_sides_width`).
+
+## Auto-run
+
+`auto_run.rs` says when a query is to run by itself: `AutoRun::look` is asked at the end of each
+frame (`App::run_by_itself`; also of the query pane's own window) with what is in the box and the
+time, and answers whether to run it (it was left alone for 0.3 s, and is not what ran last on this
+document), what to put in the history (one that ran so and was left alone for 3 s more), and when to
+ask again, so that nothing is redrawn in between. Such a run differs from one that was asked for in
+two ways: the old results stay until the first new one is there, or for good if the query cannot be
+read (`results_due`, `drop_old_results`); and Cancel and the spinner are only shown once it has taken
+0.25 s, as they would flicker.
 
 ## Scaling beyond in-memory
 

@@ -12,7 +12,8 @@ that strip; in one narrower than 1100, the workspace is folded while the history
 ## What is in it
 
 - **Queries that ran**, each with its language and what it ran on. One with a mistake that
-  keeps it from running is not listed.
+  keeps it from running is not listed. With **Auto-run** on, one that ran as you typed is
+  listed once you have left it alone for three seconds, or press **Run**.
 - **Tools that ran** (Merge, Format, Diff, Patch, Validate, Create Schema), each with what it
   ran on and how its page was set. A file is remembered by where it is and read again; JSON
   you typed or pasted is remembered itself. One that failed is not listed, nor are the

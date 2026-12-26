@@ -78,6 +78,7 @@ The app starts as you left it:
 
 - **the theme**, light or dark (the ☀ / 🌙 button), dark the first time;
 - **whether autocomplete suggestions are on** (the 💡 button), off the first time;
+- **whether a query runs as you type it** (*Auto-run*, beside Run), off the first time;
 - **the size of the window**, and whether it was maximized (the size it goes back to
   is the one it had before), 1200 × 800 the first time. A size that is bigger than
   the screen it opens on is brought down to the screen. The position is not kept:
@@ -135,6 +136,7 @@ reaches everyone who never touched it:
   },
   "theme": "light",
   "autocomplete": true,
+  "auto_run": true,
   "tools": "docked",
   "window": { "width": 1400.0, "height": 900.0, "maximized": true },
   "panes": { "query_height": 140.0, "source_share": 0.42 },

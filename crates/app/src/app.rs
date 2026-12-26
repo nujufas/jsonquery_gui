@@ -14,6 +14,7 @@ use serde_json::Value;
 
 use self::issues_view::IssuesView;
 use self::satellites::{Leaving, Satellite};
+use crate::auto_run::AutoRun;
 use crate::dock::{Central, Dock, Pane};
 use crate::history::{self, History, What};
 use crate::history_pane::{self, HistoryPane};
@@ -217,6 +218,12 @@ pub struct App {
     history_waiting: Vec<(u64, What, Option<String>)>,
     /// The same for the tools' jobs.
     tools_waiting: Vec<(u64, PastRun)>,
+    /// When the query runs by itself (`auto_run.rs`), and the one that is running so.
+    auto_run: AutoRun,
+    ran_by_itself: Option<(What, Option<String>)>,
+    /// The results are still those of the query before: this one began by itself, and they are
+    /// dropped when it gives its first (and not if it cannot be read). The format of its own.
+    results_due: Option<OutputFormat>,
     /// The (i) info window (also a second native window) — license, source,
     /// issues/contact, privacy and known limitations.
     info_window: InfoWindow,
@@ -587,6 +594,9 @@ impl App {
             seen_history_width: None,
             history_waiting: Vec::new(),
             tools_waiting: Vec::new(),
+            auto_run: AutoRun::default(),
+            ran_by_itself: None,
+            results_due: None,
             info_window: InfoWindow::default(),
             settings_window: SettingsWindow::default(),
             interface_kept: settings.interface,
@@ -675,6 +685,9 @@ impl App {
         }
         self.query_running = false;
         self.query_error = None;
+        self.auto_run.new_document();
+        self.ran_by_itself = None;
+        self.results_due = None;
         self.results = Value::Array(Vec::new());
         self.results_format = OutputFormat::Json;
         self.results_item_errors = 0;
@@ -885,6 +898,7 @@ impl App {
                     if gen != self.query_gen {
                         continue;
                     }
+                    self.drop_old_results();
                     self.results_count_so_far += 1;
                     if let Value::Array(arr) = &mut self.results {
                         if arr.len() < self.results_cap {
@@ -900,6 +914,7 @@ impl App {
                     if gen != self.query_gen {
                         continue;
                     }
+                    self.drop_old_results();
                     self.results_item_errors += 1;
                     self.last_item_error = Some(error);
                 }
@@ -914,6 +929,11 @@ impl App {
                     }
                     if gen != self.query_gen {
                         continue;
+                    }
+                    self.drop_old_results();
+                    if let Some((what, on)) = self.ran_by_itself.take() {
+                        let now = ctx.input(|i| i.time);
+                        self.auto_run.ran_by_itself(what, on, now);
                     }
                     self.query_running = false;
                     self.last_query_elapsed = Some(elapsed);
@@ -950,6 +970,8 @@ impl App {
                         continue;
                     }
                     self.query_running = false;
+                    // (What there was of an earlier query stays, if this one began by itself.)
+                    self.results_due = None;
                     self.query_error = Some(error.clone());
                     // The "Expand All" re-run that a pending search/save was
                     // waiting on failed outright — surface that instead of
@@ -1568,6 +1590,9 @@ impl App {
         self.query_gen += 1;
         self.query_running = false;
         self.query_error = None;
+        self.auto_run.new_document();
+        self.ran_by_itself = None;
+        self.results_due = None;
 
         self.doc = None;
         self.loading = false;
@@ -1606,7 +1631,31 @@ impl App {
     /// means a new query intent, not a continuation of a previous "Expand
     /// All".
     fn run_query(&mut self) {
-        self.run_query_capped(LIVE_PREVIEW_CAP);
+        self.run_query_capped(LIVE_PREVIEW_CAP, None);
+    }
+
+    /// Run the query by itself, if that is asked for (*Auto-run*) and it is time to.
+    fn run_by_itself(&mut self, ctx: &egui::Context) {
+        let now = ctx.input(|i| i.time);
+        let on = self.settings.interface.auto_run && self.doc.is_some();
+        let due = self
+            .auto_run
+            .look(on, &self.query_text, self.query_engine, now);
+        if let Some((what, on)) = due.remember {
+            // One that was put in the box from the history is there already, and stepping on
+            // from it is to go on from where it is.
+            if !self.history.is_walking(&self.query_text) {
+                self.history.add(what, on);
+            }
+        }
+        if due.run {
+            self.run_query_capped(LIVE_PREVIEW_CAP, Some(now));
+            // (To say that it is running, if it still is then.)
+            ctx.request_repaint_after_secs(0.3);
+        }
+        if let Some(seconds) = due.again_in {
+            ctx.request_repaint_after_secs(seconds as f32 + 0.01);
+        }
     }
 
     /// Re-run the current query with the live-preview cap lifted, so the
@@ -1615,10 +1664,11 @@ impl App {
     /// working from the complete, unbounded result set instead of the
     /// capped live preview.
     fn expand_results(&mut self) {
-        self.run_query_capped(usize::MAX);
+        self.run_query_capped(usize::MAX, None);
     }
 
-    fn run_query_capped(&mut self, cap: usize) {
+    /// `by_itself` is the time, if the query was not asked to run.
+    fn run_query_capped(&mut self, cap: usize, by_itself: Option<f64>) {
         let Some(doc) = self.doc.clone() else { return };
 
         if let Some(prev) = self.active_cancel.take() {
@@ -1637,31 +1687,32 @@ impl App {
         // much "Expand All" opened) true of the new ones.
         self.find_message = None;
 
-        self.results = Value::Array(Vec::new());
-        self.results_tree.reset();
-        self.invalidate_results_text();
-        self.results_item_errors = 0;
-        self.last_item_error = None;
-        self.results_count_so_far = 0;
-        self.results_truncated = false;
         self.results_cap = cap;
         self.pending_results_search = None;
         self.pending_save_results = None;
-        self.query_error = None;
-        self.last_query_elapsed = None;
         self.query_running = true;
+        self.auto_run
+            .runs(&self.query_text, self.query_engine, by_itself);
 
         let engine = self
             .query_engine
             .unwrap_or_else(|| jsonquery_query::Kind::detect(&self.query_text));
         self.last_resolved_engine = Some(engine);
-        self.results_format = OutputFormat::detect(engine, &self.query_text);
+        self.results_due = Some(OutputFormat::detect(engine, &self.query_text));
+        if by_itself.is_none() {
+            self.drop_old_results();
+        }
         let what = What::Query {
             engine,
             text: self.query_text.clone(),
         };
         let on = source_of(&doc).as_ref().and_then(history::short_name);
-        self.history_waiting.push((self.query_gen, what, on));
+        self.ran_by_itself = None;
+        if by_itself.is_some() {
+            self.ran_by_itself = Some((what, on));
+        } else {
+            self.history_waiting.push((self.query_gen, what, on));
+        }
 
         let _ = self.cmd_tx.send(Command::Query {
             doc,
@@ -1670,6 +1721,23 @@ impl App {
             gen: self.query_gen,
             cancel,
         });
+    }
+
+    /// Drop the results of the query before, if they are still there: this one's come now.
+    fn drop_old_results(&mut self) {
+        let Some(format) = self.results_due.take() else {
+            return;
+        };
+        self.results = Value::Array(Vec::new());
+        self.results_tree.reset();
+        self.invalidate_results_text();
+        self.results_format = format;
+        self.results_item_errors = 0;
+        self.last_item_error = None;
+        self.results_count_so_far = 0;
+        self.results_truncated = false;
+        self.query_error = None;
+        self.last_query_elapsed = None;
     }
 
     fn cancel_query(&mut self) {
@@ -2427,7 +2495,8 @@ impl App {
         ui.add_space(4.0);
         ui.horizontal(|ui| {
             ui.label("Query:");
-            if self.query_running {
+            let quiet = self.auto_run.is_quiet(ui.input(|i| i.time));
+            if self.query_running && !quiet {
                 ui.spinner();
                 if ui.button("Cancel").clicked() {
                     self.cancel_query();
@@ -2441,6 +2510,19 @@ impl App {
                     self.run_query();
                 }
             }
+            // (Its name only where the row has the room, with the workspace's button after it.)
+            let after = if self.settings.interface.workspace == PaneView::Hidden {
+                90.0
+            } else {
+                150.0
+            };
+            let name = if ui.available_width() > QUERY_ROW_ENGINE_RESERVE - 90.0 + after {
+                "Auto-run"
+            } else {
+                ""
+            };
+            ui.checkbox(&mut self.settings.interface.auto_run, name)
+                .on_hover_text("Auto-run — runs the query as you type");
 
             // With the workspace shown: the button that saves the query in it, and
             // where the query came from.
@@ -2909,7 +2991,8 @@ impl App {
                 }
             });
 
-            if self.query_running {
+            let quiet = self.auto_run.is_quiet(ui.input(|i| i.time));
+            if self.query_running && !quiet {
                 ui.label(format!(
                     "Query running…{}",
                     engine_suffix.as_deref().unwrap_or("")
@@ -3716,6 +3799,8 @@ impl App {
         self.show_satellites(&ctx, shared);
         // And the Tools, which are a window or tabs of the main window, and not both.
         self.apply_tools_place(&ctx);
+        // After the panes, so that what was typed in this frame is what counts.
+        self.run_by_itself(&ctx);
         self.note_interface(&ctx);
     }
 
@@ -4256,6 +4341,7 @@ impl App {
             self.dock.request_dock(pane);
         }
         self.popped_pane_ui(ui, pane, true);
+        self.run_by_itself(&ctx);
         // Nothing else will apply what this frame asked for.
         self.dock.apply_requests();
         if let Some(window) = self.raise_window.take() {
