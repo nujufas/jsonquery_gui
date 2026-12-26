@@ -76,7 +76,8 @@ the oldest go.
 
 The app starts as you left it:
 
-- **the theme**, light or dark (the ☀ / 🌙 button), dark the first time;
+- **the theme** (the button at the top right, which has the picture of the one that comes
+  next): Dark, Dim, Soft or Light, Dark the first time;
 - **whether autocomplete suggestions are on** (the 💡 button), off the first time;
 - **whether a query runs as you type it** (*Auto-run*, beside Run), off the first time;
 - **the size of the window**, and whether it was maximized (the size it goes back to
@@ -148,7 +149,7 @@ reaches everyone who never touched it:
 The names of the limits are `keep_on_disk_from`, `download`, `tools`, `copy`,
 `query_parse`, `query_value`, `query_result`, `query_gather` and `query_keys`, in the
 order of the table, and `history`. A limit is text with a unit, as it is typed in the window, or a
-number of bytes. `theme` is `"dark"` or `"light"`; `source_share` is from 0 to 1.
+number of bytes. `theme` is `"dark"`, `"dim"`, `"soft"` or `"light"`; `source_share` is from 0 to 1.
 Beside `limits`, `tools` is `"window"` or `"docked"` (it is not the limit of that name,
 which is inside `limits`). In `workspace`, `pane` is `"open"` or `"collapsed"` (it is
 not there while the pane is hidden), `width` is in points (from 120 to 2000, else it is

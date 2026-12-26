@@ -14,9 +14,7 @@ use eframe::egui::{self, Align, Color32, Layout, Margin, Shape, StrokeKind, Text
 
 use super::shared::Run;
 use crate::pane_header;
-
-/// What the main window paints an error in.
-pub(super) const ERROR: Color32 = Color32::from_rgb(220, 80, 80);
+use crate::theme::{error_color, Theme};
 
 /// Space between a pane's edge and what it holds: the main window's panes.
 const PANE_MARGIN: i8 = 8;
@@ -320,7 +318,12 @@ pub(super) fn result_area<T>(
                 .id_salt(format!("{id}_error"))
                 .auto_shrink([false, false])
                 .show(ui, |ui| {
-                    crate::text_menu::read_message(ui, format!("{id}_error_text"), error, ERROR);
+                    crate::text_menu::read_message(
+                        ui,
+                        format!("{id}_error_text"),
+                        error,
+                        error_color(ui),
+                    );
                 });
         }
         None if run.running() => {
@@ -401,11 +404,10 @@ pub(super) enum Tint {
 /// The colours the main window uses: the green of a string in the tree, and the
 /// red and the amber of its status bar.
 pub(super) fn tint(visuals: &egui::Visuals, tint: Tint) -> Color32 {
-    match (visuals.dark_mode, tint) {
-        (true, Tint::Good) => Color32::from_rgb(152, 195, 121),
-        (false, Tint::Good) => Color32::from_rgb(80, 130, 60),
-        (_, Tint::Bad) => ERROR,
-        (_, Tint::Warn) => Color32::from_rgb(210, 150, 40),
+    match tint {
+        Tint::Good => Theme::of(visuals).string(),
+        Tint::Bad => Theme::of(visuals).error(),
+        Tint::Warn => Theme::of(visuals).warning(),
     }
 }
 
@@ -477,7 +479,7 @@ mod tests {
             .find(|(text, _, _, _)| text == message)
             .unwrap_or_else(|| panic!("the error is drawn: {shown:?}"))
             .clone();
-        assert_eq!(color, ERROR);
+        assert_eq!(color, Theme::Dark.error());
         // In the font of the window's other text, as the label it replaced was (a message is
         // not code: in the monospace font it is wider, and breaks at another word).
         assert_eq!(family, egui::FontFamily::Proportional);

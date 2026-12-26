@@ -38,9 +38,10 @@ use eframe::egui::{
 use jsonquery_query::diff::{Block, Mark, Row, Side, SideBySide};
 
 use super::line_edit::{self, Edit, Place};
-use super::widgets::{tint, Tint, ERROR};
+use super::widgets::{tint, Tint};
 use crate::pane_header;
 use crate::text_menu::{self, Kind};
+use crate::theme::error_color;
 
 /// Height of a row: a monospace line and a hair.
 const ROW: f32 = 17.0;
@@ -1208,7 +1209,7 @@ fn edit_line(
     // when what was typed was not taken).
     let visuals = ui.visuals();
     let edge = if editor.problem.is_some() {
-        ERROR
+        error_color(ui)
     } else {
         visuals.selection.stroke.color
     };

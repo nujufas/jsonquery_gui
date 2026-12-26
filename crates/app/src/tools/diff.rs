@@ -30,10 +30,11 @@ use super::shared::{Env, Run};
 use super::side_by_side::{Doc, Move, Typed, Viewer};
 use super::widgets::{
     command_bar, halves, preview_box, result_area, row_background, run_button, tint, PathColumn,
-    Tint, ERROR, RIGHT_MIN, ROW_HEIGHT,
+    Tint, RIGHT_MIN, ROW_HEIGHT,
 };
 use super::{Request, Tool};
 use crate::pane_header;
+use crate::theme::error_color;
 
 /// What the path of a change that is the whole document is called.
 const WHOLE: &str = "(whole document)";
@@ -743,7 +744,7 @@ impl Diff {
             if let Some((text, error)) = self.viewer.editing_text() {
                 ui.separator();
                 if error {
-                    ui.colored_label(ERROR, text);
+                    ui.colored_label(error_color(ui), text);
                 } else {
                     ui.label(text);
                 }

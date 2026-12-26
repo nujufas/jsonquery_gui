@@ -16,7 +16,8 @@ use jsonquery_query::Kind as Engine;
 
 use super::{Action, Env, Front, Waiting, WorkspacePane};
 use crate::app::human_bytes;
-use crate::tools::{Tool, ERROR_COLOR};
+use crate::theme::error_color;
+use crate::tools::Tool;
 use crate::workspace::{
     check_item_name, check_name, default_name, shortcut_text, web_address, Clash, Imported,
     ItemKind, NewItem, Place, Preview, SampleSource, Scope, Workspace,
@@ -447,7 +448,7 @@ impl WorkspacePane {
                 sample_choice(ui, form);
                 ui.add_space(4.0);
                 if let Some(problem) = name_problem.as_ref().or(sub_problem.as_ref()) {
-                    ui.colored_label(ERROR_COLOR, problem);
+                    ui.colored_label(error_color(ui), problem);
                 } else if !form.name.trim().is_empty() {
                     let mut text = format!("Saved as {rel}");
                     if form.keep_sample && what_has_sample(form) {
@@ -468,7 +469,7 @@ impl WorkspacePane {
                     }
                 }
                 if let Some(error) = &form.error {
-                    ui.colored_label(ERROR_COLOR, error);
+                    ui.colored_label(error_color(ui), error);
                 }
                 ui.add_space(4.0);
                 ui.horizontal(|ui| {
@@ -669,10 +670,10 @@ impl WorkspacePane {
                     folder_combo(ui, "workspace_folder_parent", &mut form.parent, &folders);
                 });
                 if let Some(problem) = &problem {
-                    ui.colored_label(ERROR_COLOR, problem);
+                    ui.colored_label(error_color(ui), problem);
                 }
                 if let Some(error) = &form.error {
-                    ui.colored_label(ERROR_COLOR, error);
+                    ui.colored_label(error_color(ui), error);
                 }
                 ui.add_space(4.0);
                 ui.horizontal(|ui| {
@@ -762,7 +763,7 @@ impl WorkspacePane {
                         }
                     }
                     Some(Err(e)) => {
-                        ui.colored_label(ERROR_COLOR, e);
+                        ui.colored_label(error_color(ui), e);
                     }
                     None => {}
                 }
@@ -806,7 +807,7 @@ impl WorkspacePane {
                     ui.radio_value(&mut form.clash, Clash::Skip, "leave the new one out");
                 });
                 if let Some(error) = &form.error {
-                    ui.colored_label(ERROR_COLOR, error);
+                    ui.colored_label(error_color(ui), error);
                 }
                 ui.add_space(4.0);
                 ui.horizontal(|ui| {
@@ -989,7 +990,7 @@ impl WorkspacePane {
                     .weak(),
                 );
                 if let Some(error) = &form.error {
-                    ui.colored_label(ERROR_COLOR, error);
+                    ui.colored_label(error_color(ui), error);
                 }
                 ui.add_space(4.0);
                 ui.horizontal(|ui| {
@@ -1063,7 +1064,7 @@ impl WorkspacePane {
                 }
                 ui.label(egui::RichText::new("This cannot be undone.").small());
                 if let Some(error) = &form.error {
-                    ui.colored_label(ERROR_COLOR, error);
+                    ui.colored_label(error_color(ui), error);
                 }
                 ui.add_space(4.0);
                 ui.horizontal(|ui| {
@@ -1179,7 +1180,7 @@ fn address_box(ui: &mut egui::Ui, form: &mut SaveForm, problem: Option<&str>) ->
         form.follow_address();
     }
     if let Some(problem) = problem {
-        ui.colored_label(ERROR_COLOR, problem);
+        ui.colored_label(error_color(ui), problem);
     }
     field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter))
 }

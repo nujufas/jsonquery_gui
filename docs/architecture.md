@@ -408,6 +408,10 @@ it is used:
   the defaults are taken from where each was defined, `jsonquery_core::LoadLimits`
   and `jsonquery_query::lazy::Limits`, so that there is one place a default is
   changed), and how a size is typed and written (`parse_size`, `size_text`).
+- **`theme.rs`** — the four themes. egui has two slots, a dark and a light one: Dark and Light
+  are its own colours, Dim and Soft are the app's (`Shades`), put in the dark slot and the
+  light one while they are chosen. A colour that differs between the four is asked of
+  `Theme::of(visuals)`; what only asks for dark or light is right with `dark_mode`.
 - **`settings/interface.rs`** — what the window looks like: the theme, whether the
   query box suggests and runs what is typed, the size of the window and of the query panel and Source.
 - **`settings.rs`** — `Settings` (both), and `Store`, which reads and writes the

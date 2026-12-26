@@ -82,7 +82,6 @@ use past::PastRun;
 use patch::Patch;
 use shared::{Env, Shared};
 use validate::Validate;
-use widgets::ERROR;
 
 /// How a page is set, when it is filled from outside (`Tools::fill_page`,
 /// [`Tools::open_past`]): the tool, and its options.
@@ -206,9 +205,6 @@ fn tool_of(tool: lessons::Tool) -> Tool {
         lessons::Tool::Create => Tool::Create,
     }
 }
-
-/// What the main window paints an error in.
-pub const ERROR_COLOR: egui::Color32 = ERROR;
 
 /// The ⚓ on the button that docks the Tools in the main window.
 pub const DOCK_ICON: &str = "⚓";
@@ -978,7 +974,7 @@ impl Tools {
                     ui.separator();
                 }
                 if notice.error {
-                    ui.colored_label(ERROR, notice.text.as_str());
+                    ui.colored_label(crate::theme::error_color(ui), notice.text.as_str());
                 } else {
                     ui.weak(notice.text.as_str());
                 }

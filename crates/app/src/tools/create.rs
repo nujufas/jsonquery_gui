@@ -38,9 +38,10 @@ use super::past::PastInput;
 use super::shared::{Env, Run};
 use super::widgets::{
     command_bar, halves, header, preview_box, result_area, row_background, run_button, text_box,
-    tint, Mark, PathColumn, Tint, ERROR, RIGHT_MIN, ROW_HEIGHT, STACK_GAP,
+    tint, Mark, PathColumn, Tint, RIGHT_MIN, ROW_HEIGHT, STACK_GAP,
 };
 use super::{PageSetting, Request, Tool};
+use crate::theme::error_color;
 
 /// The share of the right pane's height the schema has; the patterns found have
 /// the rest.
@@ -517,7 +518,8 @@ impl Create {
                         if let Some(broken) = &edits.broken {
                             ui.add(
                                 egui::Label::new(
-                                    RichText::new(format!("Not JSON: {broken}")).color(ERROR),
+                                    RichText::new(format!("Not JSON: {broken}"))
+                                        .color(error_color(ui)),
                                 )
                                 .truncate(),
                             );
@@ -1079,7 +1081,7 @@ fn pattern_editor(
             asked = Some(Ask::Change(Now::Found));
         }
         if let Some(problem) = problem {
-            ui.add(egui::Label::new(RichText::new(problem).color(ERROR)).truncate());
+            ui.add(egui::Label::new(RichText::new(problem).color(error_color(ui))).truncate());
         }
     });
     asked
@@ -1180,7 +1182,7 @@ fn enum_editor(
             asked = Some(Ask::Change(Now::Found));
         }
         if let Some(problem) = problem {
-            ui.add(egui::Label::new(RichText::new(problem).color(ERROR)).truncate());
+            ui.add(egui::Label::new(RichText::new(problem).color(error_color(ui))).truncate());
         }
     });
     let height = ui.min_rect().max.y - top;

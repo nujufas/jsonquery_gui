@@ -641,7 +641,7 @@ impl WorkspacePane {
             ui.ctx()
                 .request_repaint_after_secs((notice.until - now).max(0.0) as f32 + 0.05);
             let color = if notice.error {
-                crate::tools::ERROR_COLOR
+                crate::theme::error_color(ui)
             } else {
                 ui.visuals().weak_text_color()
             };

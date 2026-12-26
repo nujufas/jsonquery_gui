@@ -293,6 +293,7 @@ fn settings_path(var: impl Fn(&str) -> Option<OsString>, windows: bool) -> Optio
 mod tests {
     use super::limits::{GB, MB};
     use super::*;
+    use crate::theme::Theme;
     use serde_json::json;
 
     /// A folder of its own, removed when dropped.
@@ -438,7 +439,7 @@ mod tests {
     fn the_limits_and_the_interface_are_in_one_file() {
         let mut settings = Settings::default();
         settings.limits.set(Limit::KeepOnDisk, 512 * MB);
-        settings.interface.dark = false;
+        settings.interface.theme = Theme::Light;
         settings.interface.window = Some([1400.0, 900.0]);
         let json = settings.to_json();
         assert_eq!(
@@ -463,7 +464,11 @@ mod tests {
         }));
         assert_eq!(settings.limits.tools(), 64 * 1024 * 1024);
         assert!(settings.limits.is_default(Limit::Copy));
-        assert!(settings.interface.dark, "purple is not a theme");
+        assert_eq!(
+            settings.interface.theme,
+            Theme::Dark,
+            "purple is not a theme"
+        );
         assert!(settings.interface.autocomplete);
         assert_eq!(notes.len(), 2, "{notes:#?}");
         assert!(notes.iter().any(|n| n.starts_with("copy: ")));
@@ -480,7 +485,7 @@ mod tests {
         let mut settings = Settings::default();
         settings.limits.set(Limit::KeepOnDisk, 64 * MB);
         settings.limits.set(Limit::Tools, 2 * GB);
-        settings.interface.dark = false;
+        settings.interface.theme = Theme::Light;
         store.save(&settings);
         assert!(store.error().is_none(), "{:?}", store.error());
 
@@ -510,7 +515,7 @@ mod tests {
         let mut store = Store::at(Some(dir.path()));
         let mut settings = Settings::default();
         settings.limits.set(Limit::Copy, GB);
-        settings.interface.dark = false;
+        settings.interface.theme = Theme::Light;
         store.save(&settings);
         store.save(&Settings::default());
         assert_eq!(Store::at(Some(dir.path())).load(), Settings::default());

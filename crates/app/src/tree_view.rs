@@ -15,6 +15,8 @@ use jsonquery_core::{
     ValueKind, ValueView,
 };
 
+use crate::theme::Theme;
+
 /// What a row's right-click menu asked the owning `App` to do — resolving
 /// the path against the right root, and actually performing the action, both
 /// need context `TreeView` doesn't have.
@@ -313,6 +315,7 @@ fn draw_row_visual(ui: &mut egui::Ui, row: &RowInfo, row_rect: egui::Rect, highl
             ui.label(egui::RichText::new(key_text).monospace().weak());
         }
 
+        let theme = Theme::of(ui.visuals());
         let (value_text, color) = match row.kind {
             ValueKind::Object => (
                 format!("{{\u{2026}}} ({} keys)", row.child_count),
@@ -324,15 +327,15 @@ fn draw_row_visual(ui: &mut egui::Ui, row: &RowInfo, row_rect: egui::Rect, highl
             ),
             ValueKind::String => (
                 row.scalar_preview.clone().unwrap_or_default(),
-                string_color(ui),
+                theme.string(),
             ),
             ValueKind::Number => (
                 row.scalar_preview.clone().unwrap_or_default(),
-                number_color(ui),
+                theme.number(),
             ),
             ValueKind::Bool => (
                 row.scalar_preview.clone().unwrap_or_default(),
-                bool_color(ui),
+                theme.literal(),
             ),
             ValueKind::Null => (
                 row.scalar_preview.clone().unwrap_or_default(),
@@ -416,28 +419,4 @@ fn sense_row(
     });
 
     action
-}
-
-fn string_color(ui: &egui::Ui) -> egui::Color32 {
-    if ui.visuals().dark_mode {
-        egui::Color32::from_rgb(152, 195, 121)
-    } else {
-        egui::Color32::from_rgb(80, 130, 60)
-    }
-}
-
-fn number_color(ui: &egui::Ui) -> egui::Color32 {
-    if ui.visuals().dark_mode {
-        egui::Color32::from_rgb(209, 154, 102)
-    } else {
-        egui::Color32::from_rgb(170, 90, 20)
-    }
-}
-
-fn bool_color(ui: &egui::Ui) -> egui::Color32 {
-    if ui.visuals().dark_mode {
-        egui::Color32::from_rgb(97, 175, 239)
-    } else {
-        egui::Color32::from_rgb(30, 90, 180)
-    }
 }

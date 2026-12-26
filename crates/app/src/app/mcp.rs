@@ -570,7 +570,7 @@ impl Link {
             (Some(error), _) => (
                 error.clone(),
                 Some(error.clone()),
-                Some(crate::tools::ERROR_COLOR),
+                Some(crate::theme::error_color(ui)),
             ),
             (None, None) => ("Not running".to_owned(), None, None),
             (None, Some(s)) if s.clients.is_empty() => {
@@ -600,7 +600,7 @@ impl Link {
                         call.took.as_millis(),
                         ago(call.at)
                     );
-                    let color = (!call.ok).then_some(crate::tools::ERROR_COLOR);
+                    let color = (!call.ok).then_some(crate::theme::error_color(ui));
                     status_line(ui, &line, call.error.as_deref(), color);
                 }
                 None => status_line(ui, "", None, None),
@@ -679,7 +679,7 @@ impl Link {
                 ui.ctx().request_repaint_after(std::time::Duration::from_secs_f64(INSTALLED_SECS - (now - at)));
             }
             (Some((Err(why), _)), _) => {
-                let text = egui::RichText::new("✖ Not installed").color(crate::tools::ERROR_COLOR);
+                let text = egui::RichText::new("✖ Not installed").color(crate::theme::error_color(ui));
                 ui.label(text).on_hover_text(why.as_str());
             }
             (None, BridgeState::Installed(_, Ok(version))) if version == VERSION => {
@@ -693,7 +693,7 @@ impl Link {
                     ));
             }
             (None, BridgeState::Installed(_, Err(why))) => {
-                ui.colored_label(crate::tools::ERROR_COLOR, "jsonquery-mcp")
+                ui.colored_label(crate::theme::error_color(ui), "jsonquery-mcp")
                     .on_hover_text(format!("jsonquery-mcp — {why}\nDownload it again, then Install… it"));
             }
             (None, _) => {

@@ -24,6 +24,7 @@ use crate::query_suggest::{apply_suggestion, QuerySuggest};
 use crate::settings::{PaneView, Settings, Store, DEFAULT_WINDOW, MIN_WINDOW};
 use crate::settings_window::SettingsWindow;
 use crate::text_menu;
+use crate::theme::{error_color, Theme};
 use crate::tools::past::PastRun;
 use crate::tools::{self, Job, Place, Tool, Tools};
 use crate::tree_view::{RowAction, TreeView, EXPAND_ALL_ROWS};
@@ -224,6 +225,8 @@ pub struct App {
     /// The results are still those of the query before: this one began by itself, and they are
     /// dropped when it gives its first (and not if it cannot be read). The format of its own.
     results_due: Option<OutputFormat>,
+    /// The theme button is on its way back to dark, and not on to light.
+    themes_back: bool,
     /// The (i) info window (also a second native window) — license, source,
     /// issues/contact, privacy and known limitations.
     info_window: InfoWindow,
@@ -529,13 +532,9 @@ impl App {
         let (evt_tx, evt_rx) = crossbeam_channel::unbounded();
 
         // A deterministic starting theme (rather than following the system,
-        // which would make the light/dark toggle's initial state a surprise): the
+        // which would make what the theme button does first a surprise): the
         // one the user left, and dark the first time.
-        egui_ctx.set_theme(if settings.interface.dark {
-            egui::ThemePreference::Dark
-        } else {
-            egui::ThemePreference::Light
-        });
+        settings.interface.theme.apply(egui_ctx);
         let mut query_suggest = QuerySuggest::default();
         query_suggest.set_enabled(settings.interface.autocomplete);
 
@@ -598,6 +597,7 @@ impl App {
             ran_by_itself: None,
             results_due: None,
             info_window: InfoWindow::default(),
+            themes_back: false,
             settings_window: SettingsWindow::default(),
             interface_kept: settings.interface,
             interface_pending: None,
@@ -1991,7 +1991,7 @@ impl App {
                 egui::Layout::right_to_left(egui::Align::Center),
                 |ui| {
                     if !tabbed {
-                        theme_toggle_button(ui);
+                        self.theme_button(ui);
                     }
                     autocomplete_toggle_button(ui, &mut self.query_suggest);
                     if !tabbed {
@@ -2020,11 +2020,24 @@ impl App {
                 egui::vec2(ui.available_width(), ui.spacing().interact_size.y),
                 egui::Layout::right_to_left(egui::Align::Center),
                 |ui| {
-                    theme_toggle_button(ui);
+                    self.theme_button(ui);
                     tutorial_button(ui, &mut self.tutorial);
                 },
             );
         });
+    }
+
+    /// Small button with the picture of the theme that comes next, which goes to it: from
+    /// dark to light, and back again.
+    fn theme_button(&mut self, ui: &mut egui::Ui) {
+        let theme = self.settings.interface.theme;
+        let (next, back) = theme.next(self.themes_back);
+        let tooltip = format!("Theme — {}\nClick for {}.", theme.name(), next.name());
+        if ui.button(next.icon()).on_hover_text(tooltip).clicked() {
+            next.apply(ui.ctx());
+            self.settings.interface.theme = next;
+            self.themes_back = back;
+        }
     }
 
     /// "Source:", the field that takes a typed or pasted URL or local path, and
@@ -2153,11 +2166,7 @@ impl App {
             }
         });
         if let Some(err) = &self.load_error {
-            message(
-                ui,
-                egui::Color32::from_rgb(220, 80, 80),
-                format!("Load error: {err}"),
-            );
+            message(ui, error_color(ui), format!("Load error: {err}"));
         }
     }
 
@@ -2286,7 +2295,7 @@ impl App {
     /// field. Always takes a line's height, so the dialog doesn't jump as the
     /// message comes and goes.
     fn find_status(&self, ui: &mut egui::Ui) {
-        let red = egui::Color32::from_rgb(220, 80, 80);
+        let red = error_color(ui);
         let cursor = self
             .find_cursor
             .as_ref()
@@ -2938,7 +2947,7 @@ impl App {
                 ui.separator();
                 if doc.lazy().is_some_and(|tree| tree.damaged()) {
                     ui.colored_label(
-                        egui::Color32::from_rgb(220, 80, 80),
+                        error_color(ui),
                         "⚠ The file was changed on disk while it was open: open it again",
                     )
                     .on_hover_text(
@@ -2950,30 +2959,18 @@ impl App {
                 }
             }
             if let Some(err) = &self.load_error {
-                message(
-                    ui,
-                    egui::Color32::from_rgb(220, 80, 80),
-                    format!("Load error: {err}"),
-                );
+                message(ui, error_color(ui), format!("Load error: {err}"));
                 ui.separator();
             }
             if let Some(err) = &self.save_error {
-                message(
-                    ui,
-                    egui::Color32::from_rgb(220, 80, 80),
-                    format!("Save error: {err}"),
-                );
+                message(ui, error_color(ui), format!("Save error: {err}"));
                 ui.separator();
             } else if let Some(path) = &self.last_saved {
                 ui.weak(format!("Saved to {}", path.display()));
                 ui.separator();
             }
             if let Some(err) = &self.copy_error {
-                message(
-                    ui,
-                    egui::Color32::from_rgb(220, 80, 80),
-                    format!("Copy error: {err}"),
-                );
+                message(ui, error_color(ui), format!("Copy error: {err}"));
                 ui.separator();
             } else if self.last_copied {
                 ui.weak("Copied to clipboard");
@@ -3032,13 +3029,13 @@ impl App {
                 if let Some(last) = &self.last_item_error {
                     msg.push_str(&format!(" (last: {last})"));
                 }
-                message(ui, egui::Color32::from_rgb(210, 150, 40), msg);
+                message(ui, Theme::of(ui.visuals()).warning(), msg);
             }
             if let Some(err) = &self.query_error {
                 ui.separator();
                 message(
                     ui,
-                    egui::Color32::from_rgb(220, 80, 80),
+                    error_color(ui),
                     format!(
                         "Query error: {err}{}",
                         engine_suffix.as_deref().unwrap_or("")
@@ -3316,23 +3313,10 @@ fn message(ui: &mut egui::Ui, color: egui::Color32, text: String) {
     text_menu::copy_only(&label, &text);
 }
 
-/// Small ☀/🌙 button that flips between light and dark theme.
-fn theme_toggle_button(ui: &mut egui::Ui) {
-    let (icon, tooltip, next) = if ui.ctx().theme() == egui::Theme::Dark {
-        ("☀", "Switch to light theme", egui::ThemePreference::Light)
-    } else {
-        ("🌙", "Switch to dark theme", egui::ThemePreference::Dark)
-    };
-    if ui.button(icon).on_hover_text(tooltip).clicked() {
-        ui.ctx().set_theme(next);
-    }
-}
-
 /// Small 💡 button for the (experimental) query-box autocomplete feature —
-/// same single-icon-plus-hover-text shape as `theme_toggle_button`, but
+/// same single-icon-plus-hover-text shape as `App::theme_button`, but
 /// dimmed rather than swapped for a different glyph when off: there's no
-/// obvious "unlit bulb" icon to pair it with the way sun/moon pairs for
-/// light/dark.
+/// obvious "unlit bulb" icon to pair it with the way each theme has its own.
 fn autocomplete_toggle_button(ui: &mut egui::Ui, suggest: &mut QuerySuggest) {
     let enabled = suggest.enabled;
     let icon = egui::RichText::new("💡");
@@ -4144,7 +4128,6 @@ impl App {
     fn note_interface(&mut self, ctx: &egui::Context) {
         let time = ctx.input(|i| i.time);
         let mut now = self.settings.interface;
-        now.dark = ctx.theme() == egui::Theme::Dark;
         now.autocomplete = self.query_suggest.enabled;
         now.tools_docked = self.tools.place() == Place::Docked;
 

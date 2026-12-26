@@ -148,7 +148,8 @@ the app has open, through its MCP server. Built in Rust with
 
   <img src="docs/images/screenshot-popout.png" width="800" alt="The Results pane popped out into a window of its own; the main window gives the Source pane the full width">
 
-- **Light and dark themes**, switchable from the toolbar.
+- **Four themes** — Dark, Dim, Soft and Light. The button at the right end of the toolbar
+  goes from dark to light and back again.
 - **Settings and a memory** — the ⚙ at the right end of the status bar opens a
   small window with the **limit on file sizes** that matters: from what size a
   file is memory-mapped and kept on disk instead of being loaded. Under

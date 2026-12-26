@@ -7,6 +7,7 @@ use eframe::egui::{self, Color32, FontId, Rect, TextStyle};
 
 use super::drag::{self, Carried, Spot, Verdict};
 use super::{forms, icons, Action, Env, Front, WorkspacePane, NO_ADDRESS, QUERY_LIMIT};
+use crate::theme::Theme;
 use crate::tools::Tool;
 use crate::workspace::{address_in, Folder, Group, Item, ItemKind};
 
@@ -127,7 +128,7 @@ fn rows_of(folder: &Folder, depth: usize, narrowing: &Narrowing<'_>, out: &mut V
 }
 
 /// The colours of the little tag that says what an item is.
-pub(crate) fn badge_colors(kind: ItemKind, dark: bool) -> (Color32, Color32) {
+pub(crate) fn badge_colors(kind: ItemKind, theme: Theme) -> (Color32, Color32) {
     use jsonquery_query::Kind::{JmesPath, Jq, JsonPath, JsonPointer};
     let (light, deep) = match kind {
         ItemKind::Query(Jq) => ((219, 232, 251), (31, 53, 85)),
@@ -150,10 +151,18 @@ pub(crate) fn badge_colors(kind: ItemKind, dark: bool) -> (Color32, Color32) {
         ItemKind::Url => ((98, 76, 0), (244, 226, 134)),
     };
     let rgb = |(r, g, b): (u8, u8, u8)| Color32::from_rgb(r, g, b);
-    if dark {
-        (rgb(deep), rgb(text.1))
-    } else {
-        (rgb(light), rgb(text.0))
+    // (Of the themes between the two: a little nearer to what is behind the tag.)
+    match theme {
+        Theme::Dark => (rgb(deep), rgb(text.1)),
+        Theme::Dim => (
+            rgb(deep).lerp_to_gamma(Color32::WHITE, 0.12),
+            rgb(text.1).lerp_to_gamma(Color32::WHITE, 0.25),
+        ),
+        Theme::Soft => (
+            rgb(light).lerp_to_gamma(Color32::BLACK, 0.08),
+            rgb(text.0).lerp_to_gamma(Color32::BLACK, 0.15),
+        ),
+        Theme::Light => (rgb(light), rgb(text.0)),
     }
 }
 
@@ -542,7 +551,7 @@ impl WorkspacePane {
                     );
                     right -= 4.0;
                 }
-                let (background, foreground) = badge_colors(*kind, visuals.dark_mode);
+                let (background, foreground) = badge_colors(*kind, Theme::of(&visuals));
                 let tag =
                     painter.layout_no_wrap(kind.badge().to_owned(), small.clone(), foreground);
                 let tag_rect = Rect::from_center_size(
@@ -1033,6 +1042,7 @@ fn move_menu(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::theme::contrast;
     use jsonquery_query::Kind::{JmesPath, Jq, JsonPath, JsonPointer};
 
     const KINDS: [ItemKind; 8] = [
@@ -1046,28 +1056,13 @@ mod tests {
         ItemKind::Url,
     ];
 
-    /// How well `text` can be read on `background`: the ratio of their lightness, 1 to 21.
-    fn contrast(background: Color32, text: Color32) -> f32 {
-        fn lightness(color: Color32) -> f32 {
-            let channel = |c: u8| {
-                let c = f32::from(c) / 255.0;
-                if c <= 0.03928 {
-                    c / 12.92
-                } else {
-                    ((c + 0.055) / 1.055).powf(2.4)
-                }
-            };
-            0.2126 * channel(color.r()) + 0.7152 * channel(color.g()) + 0.0722 * channel(color.b())
-        }
-        let (a, b) = (lightness(background), lightness(text));
-        (a.max(b) + 0.05) / (a.min(b) + 0.05)
-    }
-
     #[test]
-    fn every_kind_has_a_tag_of_its_own_in_the_light_theme_and_in_the_dark_one() {
-        for dark in [false, true] {
-            let tags: Vec<(Color32, Color32)> =
-                KINDS.iter().map(|kind| badge_colors(*kind, dark)).collect();
+    fn every_kind_has_a_tag_of_its_own_in_every_theme() {
+        for theme in Theme::ALL {
+            let tags: Vec<(Color32, Color32)> = KINDS
+                .iter()
+                .map(|kind| badge_colors(*kind, theme))
+                .collect();
             for (i, one) in tags.iter().enumerate() {
                 for other in &tags[i + 1..] {
                     assert_ne!(one.0, other.0, "two kinds have the background {:?}", one.0);
@@ -1075,24 +1070,28 @@ mod tests {
                 }
             }
         }
-        // …and the dark theme's is not the light theme's.
+        // …and no theme's is another's.
         for kind in KINDS {
-            assert_ne!(
-                badge_colors(kind, false),
-                badge_colors(kind, true),
-                "{kind:?}"
-            );
+            for (i, one) in Theme::ALL.into_iter().enumerate() {
+                for other in &Theme::ALL[i + 1..] {
+                    assert_ne!(
+                        badge_colors(kind, one),
+                        badge_colors(kind, *other),
+                        "{kind:?}"
+                    );
+                }
+            }
         }
     }
 
     #[test]
-    fn the_text_of_a_tag_can_be_read_on_its_background_in_both_themes() {
-        for dark in [false, true] {
+    fn the_text_of_a_tag_can_be_read_on_its_background_in_every_theme() {
+        for theme in Theme::ALL {
             for kind in KINDS {
-                let (background, text) = badge_colors(kind, dark);
+                let (background, text) = badge_colors(kind, theme);
                 assert!(
                     contrast(background, text) >= 4.5,
-                    "{kind:?} (dark: {dark}) is {:.1} to 1",
+                    "{kind:?} ({theme:?}) is {:.1} to 1",
                     contrast(background, text)
                 );
             }

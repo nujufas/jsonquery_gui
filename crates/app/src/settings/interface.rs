@@ -11,6 +11,7 @@ use std::ops::RangeInclusive;
 use serde_json::{Map, Number, Value};
 
 use crate::query_suggest::QuerySuggest;
+use crate::theme::Theme;
 
 /// The size of the main window, in points, the first time the app starts.
 pub const DEFAULT_WINDOW: [f32; 2] = [1200.0, 800.0];
@@ -79,8 +80,7 @@ fn pane_view(value: Option<&Value>, name: &str, notes: &mut Vec<String>) -> Pane
 /// What the user sees of the window, as it was left.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Interface {
-    /// The dark theme, which the app starts in; the light one if not.
-    pub dark: bool,
+    pub theme: Theme,
     /// The query box suggests as you type (💡).
     pub autocomplete: bool,
     /// The query runs by itself as it is typed.
@@ -113,7 +113,7 @@ pub struct Interface {
 impl Default for Interface {
     fn default() -> Self {
         Self {
-            dark: true,
+            theme: Theme::default(),
             autocomplete: QuerySuggest::default().enabled,
             auto_run: false,
             window: None,
@@ -141,8 +141,9 @@ impl Interface {
     /// is.
     pub fn write(&self, root: &mut Map<String, Value>) {
         let default = Self::default();
-        if self.dark != default.dark {
-            root.insert("theme".to_owned(), Value::from("light"));
+        if self.theme != default.theme {
+            let name = self.theme.name().to_ascii_lowercase();
+            root.insert("theme".to_owned(), Value::from(name));
         }
         if self.autocomplete != default.autocomplete {
             root.insert("autocomplete".to_owned(), Value::from(self.autocomplete));
@@ -206,15 +207,13 @@ impl Interface {
     pub fn read(root: &Value, notes: &mut Vec<String>) -> Self {
         let mut interface = Self::default();
 
-        match root.get("theme") {
-            None => {}
-            Some(Value::String(name)) if name.eq_ignore_ascii_case("dark") => {}
-            Some(Value::String(name)) if name.eq_ignore_ascii_case("light") => {
-                interface.dark = false;
+        if let Some(said) = root.get("theme") {
+            match said.as_str().and_then(Theme::named) {
+                Some(theme) => interface.theme = theme,
+                None => notes.push(format!(
+                    "theme: {said} is not \"dark\", \"dim\", \"soft\" or \"light\", so dark is used"
+                )),
             }
-            Some(other) => notes.push(format!(
-                "theme: {other} is not \"dark\" or \"light\", so dark is used"
-            )),
         }
         match root.get("autocomplete") {
             None => {}
@@ -372,7 +371,7 @@ mod tests {
     #[test]
     fn the_app_starts_dark_with_suggestions_as_it_has_been_and_the_window_it_has_been() {
         let interface = Interface::default();
-        assert!(interface.dark);
+        assert_eq!(interface.theme, Theme::Dark);
         assert!(!interface.autocomplete, "experimental, so off");
         assert_eq!(interface.window_size(), [1200.0, 800.0]);
         assert!(!interface.maximized);
@@ -390,11 +389,11 @@ mod tests {
     #[test]
     fn only_what_was_changed_is_written() {
         let mut interface = Interface {
-            dark: false,
+            theme: Theme::Light,
             ..Default::default()
         };
         assert_eq!(written(&interface), json!({"theme": "light"}));
-        interface.dark = true;
+        interface.theme = Theme::Dark;
         interface.autocomplete = true;
         assert_eq!(written(&interface), json!({"autocomplete": true}));
         interface.autocomplete = false;
@@ -426,7 +425,7 @@ mod tests {
     #[test]
     fn what_is_written_is_what_is_read() {
         let interface = Interface {
-            dark: false,
+            theme: Theme::Light,
             autocomplete: true,
             auto_run: true,
             window: Some([1366.0, 768.0]),
@@ -457,12 +456,23 @@ mod tests {
     }
 
     #[test]
-    fn the_theme_is_dark_or_light_in_any_case() {
-        assert!(read(json!({"theme": "dark"})).0.dark);
-        assert!(!read(json!({"theme": "light"})).0.dark);
-        assert!(!read(json!({"theme": "LIGHT"})).0.dark);
+    fn the_theme_is_one_of_the_four_in_any_case() {
+        for (name, theme) in [
+            ("dark", Theme::Dark),
+            ("dim", Theme::Dim),
+            ("soft", Theme::Soft),
+            ("light", Theme::Light),
+            ("LIGHT", Theme::Light),
+        ] {
+            assert_eq!(read(json!({"theme": name})).0.theme, theme, "{name}");
+        }
+        let interface = Interface {
+            theme: Theme::Dim,
+            ..Default::default()
+        };
+        assert_eq!(written(&interface), json!({"theme": "dim"}));
         let (interface, notes) = read(json!({"theme": "purple"}));
-        assert!(interface.dark);
+        assert_eq!(interface.theme, Theme::Dark);
         assert_eq!(notes.len(), 1);
         assert!(
             notes[0].contains("theme") && notes[0].contains("purple"),

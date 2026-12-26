@@ -21,8 +21,9 @@ use jsonquery_core::{Document, DocumentSource};
 use super::jobs::Input;
 use super::past::PastInput;
 use super::shared::Env;
-use super::widgets::{file_name, header, note_box, text_box, Mark, ERROR, STACK_GAP};
+use super::widgets::{file_name, header, note_box, text_box, Mark, STACK_GAP};
 use crate::app::human_bytes;
+use crate::theme::error_color;
 
 /// The most text the box takes. egui lays out a whole text box at once, so a
 /// megabyte is about as much as it can edit without stalling; a bigger file is
@@ -501,7 +502,10 @@ impl Operand {
                 ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
                     // (Cut off, a label says all of itself on hover.)
                     if let Some(problem) = &self.problem {
-                        ui.add(egui::Label::new(RichText::new(problem).color(ERROR)).truncate());
+                        ui.add(
+                            egui::Label::new(RichText::new(problem).color(error_color(ui)))
+                                .truncate(),
+                        );
                     } else if let Some(name) = self.heading() {
                         ui.add(egui::Label::new(RichText::new(&name).weak()).truncate());
                     }

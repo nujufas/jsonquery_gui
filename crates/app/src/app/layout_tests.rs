@@ -7316,23 +7316,24 @@ fn starting_and_looking_at_the_app_writes_no_file() {
 
 #[test]
 fn the_app_starts_in_the_theme_it_was_left_in() {
-    let (h, file) = start_with("theme-start", Some(r#"{"theme": "light"}"#));
-    assert_eq!(h.ctx.theme(), egui::Theme::Light);
-    forget_settings(&file);
-    let (h, file) = start_with("theme-start-dark", Some(r#"{"theme": "dark"}"#));
-    assert_eq!(h.ctx.theme(), egui::Theme::Dark);
-    forget_settings(&file);
+    for theme in Theme::ALL {
+        let name = theme.name().to_lowercase();
+        let settings = format!(r#"{{"theme": "{name}"}}"#);
+        let (h, file) = start_with(&format!("theme-start-{name}"), Some(&settings));
+        assert_eq!(theme_shown(&h), theme);
+        forget_settings(&file);
+    }
     let (h, file) = start_with("theme-start-none", None);
-    assert_eq!(h.ctx.theme(), egui::Theme::Dark, "dark the first time");
+    assert_eq!(theme_shown(&h), Theme::Dark, "dark the first time");
     forget_settings(&file);
 }
 
 #[test]
 fn a_change_of_theme_is_kept_once_it_has_stayed_for_a_moment_and_changing_back_unkeeps_it() {
     let (mut h, file) = start_with("theme-toggle", None);
-    let sun = text_rect(&h, "☀").expect("the theme button");
-    h.click(sun.center().x, sun.center().y);
-    assert_eq!(h.ctx.theme(), egui::Theme::Light);
+    let button = theme_button(&h);
+    h.click(button.x, button.y);
+    assert_eq!(theme_shown(&h), Theme::Dim);
     assert!(
         !file.exists(),
         "not written the instant it changed (a moment is waited for)"
@@ -7340,14 +7341,35 @@ fn a_change_of_theme_is_kept_once_it_has_stayed_for_a_moment_and_changing_back_u
     h.pause(1.0);
     assert_eq!(
         kept(&file),
-        Some(serde_json::json!({"limits": {}, "theme": "light"}))
+        Some(serde_json::json!({"limits": {}, "theme": "dim"}))
     );
 
-    // And back: dark is what the app starts in, so there is nothing to keep.
-    let moon = text_rect(&h, "🌙").expect("the theme button, now a moon");
-    h.click(moon.center().x, moon.center().y);
+    // On to light and back again: dark is what the app starts in, so there is nothing to keep.
+    for theme in [
+        Theme::Soft,
+        Theme::Light,
+        Theme::Soft,
+        Theme::Dim,
+        Theme::Dark,
+    ] {
+        // The button has the picture of the theme it goes to.
+        let button = text_rect(&h, theme.icon())
+            .expect("the theme button")
+            .center();
+        h.click(button.x, button.y);
+        assert_eq!(theme_shown(&h), theme);
+    }
     h.pause(1.0);
     assert_eq!(kept(&file), Some(serde_json::json!({"limits": {}})));
+    forget_settings(&file);
+}
+
+#[test]
+fn a_theme_between_the_two_goes_on_to_light_after_a_start() {
+    let (mut h, file) = start_with("theme-way", Some(r#"{"theme": "soft"}"#));
+    let button = theme_button(&h);
+    h.click(button.x, button.y);
+    assert_eq!(theme_shown(&h), Theme::Light);
     forget_settings(&file);
 }
 
@@ -7610,7 +7632,7 @@ fn the_light_theme_and_suggestions_are_what_the_app_starts_with_when_they_were_l
         Some(r#"{"theme": "light", "autocomplete": true}"#),
     );
     assert!(h.app.query_suggest.enabled);
-    assert_eq!(h.ctx.theme(), egui::Theme::Light);
+    assert_eq!(theme_shown(&h), Theme::Light);
     forget_settings(&file);
 }
 
@@ -7634,14 +7656,14 @@ fn turning_suggestions_on_is_kept() {
 #[test]
 fn what_was_changed_a_moment_ago_is_written_when_the_app_closes() {
     let (mut h, file) = start_with("flush", None);
-    let sun = text_rect(&h, "☀").expect("the theme button");
-    h.click(sun.center().x, sun.center().y);
+    let button = theme_button(&h);
+    h.click(button.x, button.y);
     assert!(!file.exists(), "not yet");
     // The app is closing before the moment has gone by.
     h.app.flush_settings();
     assert_eq!(
         kept(&file),
-        Some(serde_json::json!({"limits": {}, "theme": "light"}))
+        Some(serde_json::json!({"limits": {}, "theme": "dim"}))
     );
     forget_settings(&file);
 }
@@ -7657,12 +7679,12 @@ fn the_limits_and_the_interface_are_kept_together_and_neither_loses_the_other() 
         Some(serde_json::json!({"limits": {"copy": "8 MB"}, "theme": "light"}))
     );
     // And a change of the interface after it keeps the limit.
-    let moon = text_rect(&h, "🌙").expect("the theme button, a moon in the light theme");
-    h.click(moon.center().x, moon.center().y);
+    let button = theme_button(&h);
+    h.click(button.x, button.y);
     h.pause(1.0);
     assert_eq!(
         kept(&file),
-        Some(serde_json::json!({"limits": {"copy": "8 MB"}}))
+        Some(serde_json::json!({"limits": {"copy": "8 MB"}, "theme": "soft"}))
     );
     forget_settings(&file);
 }
@@ -7702,11 +7724,16 @@ fn dock_tools_on_jsonquery(h: &mut Harness) {
     h.settle();
 }
 
-/// Where the theme button is: a sun in the dark theme, a moon in the light one.
+/// The theme the window is drawn in.
+fn theme_shown(h: &Harness) -> Theme {
+    Theme::of(&h.ctx.global_style().visuals)
+}
+
+/// Where the theme button is: it has the picture of the theme that comes next.
 fn theme_button(h: &Harness) -> egui::Pos2 {
-    ["☀", "🌙"]
+    Theme::ALL
         .iter()
-        .find_map(|glyph| h.pop_buttons(glyph).first().copied())
+        .find_map(|theme| h.pop_buttons(theme.icon()).first().copied())
         .expect("the theme button")
 }
 
@@ -7920,10 +7947,10 @@ fn docked_the_main_window_has_a_row_of_tabs_that_begins_with_jsonquery() {
 fn the_theme_and_the_tutorial_work_from_the_row_of_tabs() {
     let mut h = Harness::new();
     dock_tools(&mut h, Tool::Format);
-    let dark = h.ctx.theme();
+    let dark = theme_shown(&h);
     let theme = theme_button(&h);
     h.click(theme.x, theme.y);
-    assert_ne!(h.ctx.theme(), dark, "the theme flipped");
+    assert_ne!(theme_shown(&h), dark, "the next theme");
 
     assert!(!h.app.tutorial.is_open());
     let tutorial = h.pop_buttons("📖")[0];
@@ -7972,7 +7999,10 @@ fn the_source_field_is_the_first_row_of_jsonquerys_tab_under_the_row_of_tabs() {
     // A tool's tab has none of that: the document is not what it is about.
     let buttons = |h: &Harness| {
         (
-            h.pop_buttons("☀").len() + h.pop_buttons("🌙").len(),
+            Theme::ALL
+                .map(|theme| h.pop_buttons(theme.icon()).len())
+                .iter()
+                .sum::<usize>(),
             h.pop_buttons("📖").len(),
             h.pop_buttons("🛠").len(),
         )

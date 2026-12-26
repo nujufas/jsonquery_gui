@@ -24,6 +24,7 @@ use crate::history::{ago, now, Entry, History, What};
 use crate::pane_header;
 use crate::settings::{size_text, PaneView};
 use crate::text_menu;
+use crate::theme::Theme;
 use crate::tools::Tool;
 use crate::workspace::ItemKind;
 use crate::workspace_pane::{self, drag, icons, Env, Front};
@@ -197,7 +198,7 @@ impl HistoryPane {
                 self.details_ui(ui, env);
                 if let Some(error) = history.error() {
                     let error = egui::RichText::new(error).small();
-                    ui.add(egui::Label::new(error.color(crate::tools::ERROR_COLOR)).wrap());
+                    ui.add(egui::Label::new(error.color(crate::theme::error_color(ui))).wrap());
                 }
             });
         self.list_ui(ui, history, env);
@@ -413,7 +414,7 @@ impl HistoryPane {
 
         // (A tool's tag is grey, as a document's is: it is the word that tells them apart.)
         let kind = entry.what.kind().unwrap_or(ItemKind::Document);
-        let (background, foreground) = workspace_pane::badge_colors(kind, visuals.dark_mode);
+        let (background, foreground) = workspace_pane::badge_colors(kind, Theme::of(&visuals));
         let tag = badge(&entry.what).to_owned();
         let tag = painter.layout_no_wrap(tag, small.clone(), foreground);
         let (first, second) = (rect.top() + 11.0, rect.top() + 26.0);
