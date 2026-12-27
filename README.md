@@ -10,7 +10,7 @@ the app has open, through its MCP server. Built in Rust with
 
 **Try it in your browser, no install:** [jsonquery.dev](https://jsonquery.dev) runs the same engine as a web playground.
 
-**Get the app:** [GitHub Releases](https://github.com/nujufas/jsonquery_gui/releases) (Windows, Linux) · [Microsoft Store](https://apps.microsoft.com/detail/9p6vcjbvxlcp) · [Snap Store](https://snapcraft.io/jsonquery-gui) · [Scoop](#scoop-windows) · [Homebrew](#homebrew-linux)
+**Get the app:** [GitHub Releases](https://github.com/nujufas/jsonquery_gui/releases) (Windows, Linux, macOS) · [Microsoft Store](https://apps.microsoft.com/detail/9p6vcjbvxlcp) · [Snap Store](https://snapcraft.io/jsonquery-gui) · [Scoop](#scoop-windows) · [Homebrew](#homebrew-macos-linux)
 
 <img src="docs/images/screenshot.png" width="800" alt="jsonquery: a multi-line jq query that filters, groups and reshapes a list of users, every step of it tinted, with the source and the results side by side">
 
@@ -385,15 +385,15 @@ plain string — or edit the schema's text itself.
 
 ## Getting started
 
-### Homebrew (Linux)
+### Homebrew (macOS, Linux)
 
 ```sh
 brew tap nujufas/jsonquery-gui
 brew install jsonquery-gui
 ```
 
-The tap is Linux-only for now; for a Mac, see
-[Download a build](#download-a-build). If Homebrew refuses the formula as an untrusted tap, run
+It has builds for Apple silicon and Intel Macs, and for x86-64 and ARM Linux; start it with
+`jsonquery_gui`. If Homebrew refuses the formula as an untrusted tap, run
 `brew trust nujufas/jsonquery-gui` first.
 
 ### Snap (Linux)
@@ -427,7 +427,8 @@ Prebuilt Linux, Windows and macOS binaries are attached to each
 [GitHub Release](https://github.com/nujufas/jsonquery_gui/releases). Those for
 macOS (Apple silicon and Intel) are not signed by Apple, so macOS stops them the
 first time: in the folder you unpacked, run
-`xattr -d com.apple.quarantine jsonquery_gui jsonquery-mcp` once. An AUR
+`xattr -d com.apple.quarantine jsonquery_gui jsonquery-mcp` once.
+([Homebrew](#homebrew-macos-linux) needs no such step.) An AUR
 package (`jsonquery-gui-bin`) is also available for Arch-based distros. To
 build the app yourself, see [Build from source](#build-from-source) below.
 
