@@ -489,19 +489,25 @@ struct SearchMatch {
     preview: String,
 }
 
+/// Where the context keeps the windows, other than the main one, that its latest frame
+/// showed: what `wake_windows` wakes.
+fn open_windows() -> egui::Id {
+    egui::Id::new("jsonquery_open_windows")
+}
+
 /// What the worker does when it has something to say: ask for a frame of every
 /// window that may show it. A pane in a window of its own is redrawn on its own
 /// schedule (see `show_popped_panes`), and so is each of the other windows
 /// (`show_satellites`: the Tools window waits for what the worker does), while
 /// the main window may not be redrawn at all (it is not while it is hidden), so
-/// each of them has to be woken.
+/// each of them has to be woken. Only those that are open: egui lists any window it
+/// is asked to redraw, and until the main window's next frame eframe opens what is
+/// listed, with no title, over the others and with the keyboard.
 fn wake_windows(ctx: &egui::Context) {
-    ctx.request_repaint();
-    for pane in Pane::ALL {
-        ctx.request_repaint_of(pane.viewport_id());
-    }
-    for window in Satellite::ALL {
-        ctx.request_repaint_of(window.viewport_id());
+    ctx.request_repaint_of(egui::ViewportId::ROOT);
+    let open = ctx.data(|data| data.get_temp::<Vec<egui::ViewportId>>(open_windows()));
+    for window in open.unwrap_or_default() {
+        ctx.request_repaint_of(window);
     }
 }
 
@@ -3781,6 +3787,7 @@ impl App {
             self.query_panels(ui, hovering_drop);
         }
 
+        self.note_open_windows(&ctx);
         self.show_popped_panes(&ctx, shared);
         // Only now, so that every pane was drawn in one place this frame.
         self.dock.apply_requests();
@@ -4263,6 +4270,20 @@ impl App {
         if self.settings.interface != self.interface_kept {
             self.save_settings();
         }
+    }
+
+    /// Note which windows this frame of the main window shows, for `wake_windows`.
+    fn note_open_windows(&self, ctx: &egui::Context) {
+        let panes = Pane::ALL
+            .into_iter()
+            .filter(|pane| self.dock.is_popped(*pane))
+            .map(Pane::viewport_id);
+        let others = Satellite::ALL
+            .into_iter()
+            .filter(|window| self.satellite_open(*window))
+            .map(Satellite::viewport_id);
+        let open: Vec<egui::ViewportId> = panes.chain(others).collect();
+        ctx.data_mut(|data| data.insert_temp(open_windows(), open));
     }
 
     /// Make each pane that is in a window of its own show there.

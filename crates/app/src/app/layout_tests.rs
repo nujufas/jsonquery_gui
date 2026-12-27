@@ -1434,20 +1434,56 @@ fn the_dock_button_in_a_maximized_window_docks_its_pane_too() {
 // `satellite_frame` is what such a window runs.
 
 #[test]
-fn the_worker_wakes_every_window_not_just_the_main_one() {
+fn the_worker_wakes_every_window_that_is_open_not_just_the_main_one() {
     // A window redrawn on its own would otherwise sit on the worker's answer
     // (the Tools window's job) until something else happened to it.
-    let ctx = egui::Context::default();
-    wake_windows(&ctx);
-    let mut windows = vec![egui::ViewportId::ROOT];
-    windows.extend(Pane::ALL.iter().map(|p| p.viewport_id()));
-    windows.extend(Satellite::ALL.iter().map(|w| w.viewport_id()));
-    for window in windows {
+    let mut w = Windows::new();
+    w.pop_out(Pane::Results);
+    w.open_satellite(Satellite::Tools);
+    for window in [
+        egui::ViewportId::ROOT,
+        Pane::Results.viewport_id(),
+        Satellite::Tools.viewport_id(),
+    ] {
+        while w.ctx.has_requested_repaint_for(&window) {
+            w.pass(window, egui::ViewportInfo::default(), Vec::new());
+        }
+        wake_windows(&w.ctx);
         assert!(
-            ctx.has_requested_repaint_for(&window),
+            w.ctx.has_requested_repaint_for(&window),
             "{window:?} is woken"
         );
     }
+}
+
+#[test]
+fn the_worker_opens_no_window_by_waking_the_ones_that_are_not_open() {
+    // egui lists a window it is asked to redraw, and eframe opens what is listed: a window
+    // with no title, which had the keyboard until the main window's next frame.
+    let mut w = Windows::new();
+    w.pop_out(Pane::Results);
+    w.open_satellite(Satellite::Tutorial);
+    for window in [
+        Pane::Results.viewport_id(),
+        Satellite::Tutorial.viewport_id(),
+    ] {
+        wake_windows(&w.ctx);
+        w.pass(window, egui::ViewportInfo::default(), Vec::new());
+        let mut listed: Vec<_> = w.repaint.keys().copied().collect();
+        listed.retain(|id| *id != egui::ViewportId::ROOT && !w.open.contains_key(id));
+        assert!(listed.is_empty(), "{listed:?} are windows nobody opened");
+    }
+
+    // Nor one that was open and is closed.
+    w.app().dock.dock(Pane::Results);
+    w.main_frame(Vec::new());
+    wake_windows(&w.ctx);
+    w.pass(
+        Satellite::Tutorial.viewport_id(),
+        egui::ViewportInfo::default(),
+        Vec::new(),
+    );
+    assert!(!w.repaint.contains_key(&Pane::Results.viewport_id()));
 }
 
 #[test]
