@@ -377,6 +377,7 @@ text on the clipboard.
 | `ring` | The SHA-256 of what the workspace keeps and the random bytes of an item's id (already there, under `ureq`'s TLS). |
 | `rfd` | Native file dialog behind the toolbar's "…" button, alongside OS-level drag-and-drop (handled directly by egui/winit). |
 | `ureq` | Loading a document from a URL. |
+| `sctk-adwaita` | The title bar on Wayland (already there, under `winit`), with colours the app can choose. |
 | `anyhow` / `thiserror` | Error handling — typed errors at API boundaries, contextual errors in the app layer. |
 
 ## 8. Workspace layout
@@ -411,7 +412,10 @@ it is used:
 - **`theme.rs`** — the four themes. egui has two slots, a dark and a light one: Dark and Light
   are its own colours, Dim and Soft are the app's (`Shades`), put in the dark slot and the
   light one while they are chosen. A colour that differs between the four is asked of
-  `Theme::of(visuals)`; what only asks for dark or light is right with `dark_mode`.
+  `Theme::of(visuals)`; what only asks for dark or light is right with `dark_mode`. On a Wayland
+  desktop that leaves the title bar to the app (GNOME), it is in the colours of Dim and Soft
+  too (`Theme::title_bar`): winit knows only a light and a dark grey, so the crate it draws the
+  bar with is a changed copy, `third_party/sctk-adwaita` (its `JSONQUERY.md` lists the changes).
 - **`settings/interface.rs`** — what the window looks like: the theme, whether the
   query box suggests and runs what is typed, the size of the window and of the query panel and Source.
 - **`settings.rs`** — `Settings` (both), and `Store`, which reads and writes the

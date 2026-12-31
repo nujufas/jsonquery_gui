@@ -35,5 +35,10 @@ serde_json = { version = "1.0.151", features = ["arbitrary_precision", "preserve
 thiserror = "2.0.20"
 ureq = "3.3.0"
 
+# The title bar on Wayland, which winit draws with it: `theme.rs` gives it the colours of Dim
+# and Soft. The copy in third_party/sctk-adwaita (JSONQUERY.md there says what is changed).
+[target.'cfg(all(unix, not(target_os = "macos")))'.dependencies]
+sctk-adwaita = { version = "0.10.1", default-features = false }
+
 [build-dependencies]
 winresource = "0.1.31"

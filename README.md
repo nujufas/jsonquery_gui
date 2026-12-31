@@ -579,6 +579,9 @@ without pulling in a GUI toolkit:
   makes the place it writes to (`null | .a.b = 1`), as jq's does. It is not part of the
   workspace, and `cargo test --workspace` leaves it alone; its
   [JSONQUERY.md](third_party/jaq-json/JSONQUERY.md) lists the changes and how to test them.
+- **`third_party/sctk-adwaita`** — sctk-adwaita 0.10.1, which draws the title bar on a Wayland
+  desktop such as GNOME's, with a change that lets the app choose its colours. It is not part of
+  the workspace either; see its [JSONQUERY.md](third_party/sctk-adwaita/JSONQUERY.md).
 
 ### GUI tests: jsonquery_test
 

@@ -7,8 +7,14 @@ members = [
     "crates/app",
 ]
 # jaq-json with a few changes (see its JSONQUERY.md): a path dependency of crates/query, but
-# not a member, so that fmt, clippy and the tests of the workspace are not run on it.
-exclude = ["third_party/jaq-json"]
+# not a member, so that fmt, clippy and the tests of the workspace are not run on it. The
+# same goes for sctk-adwaita (see its JSONQUERY.md), which winit is built on.
+exclude = ["third_party/jaq-json", "third_party/sctk-adwaita"]
+
+# The title bar of the windows on a Wayland desktop that leaves it to the app (GNOME), with
+# colours the app can choose.
+[patch.crates-io]
+sctk-adwaita = { path = "third_party/sctk-adwaita" }
 
 [workspace.package]
 version = "0.6.1"

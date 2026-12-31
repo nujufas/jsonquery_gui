@@ -75,8 +75,41 @@ impl Theme {
         } else {
             egui::Theme::Light
         };
+        #[cfg(all(unix, not(target_os = "macos")))]
+        sctk_adwaita::theme::set_own(self.title_bar(&visuals));
         ctx.set_visuals_of(kind, visuals);
         ctx.set_theme(kind);
+    }
+
+    /// The colours of the title bar on a Wayland desktop that leaves it to the app (GNOME), in
+    /// a theme of the app's own: the window's, so that the two are one. `None` is the light or
+    /// the dark grey of GNOME's own windows, which go with egui's.
+    #[cfg(all(unix, not(target_os = "macos")))]
+    fn title_bar(self, visuals: &Visuals) -> Option<sctk_adwaita::theme::ColorTheme> {
+        use sctk_adwaita::theme::{Color, ColorMap, ColorTheme};
+        if matches!(self, Self::Dark | Self::Light) {
+            return None;
+        }
+        let panel = visuals.panel_fill;
+        let widgets = &visuals.widgets;
+        // `faded` is how much of the panel is mixed in: a window that is not the one in use has
+        // its title and its buttons fainter.
+        let colors = |faded: f32| {
+            let plain = |color: Color32| Color::from_rgba8(color.r(), color.g(), color.b(), 255);
+            let part = |color: Color32| plain(color.lerp_to_gamma(panel, faded));
+            ColorMap {
+                headerbar: plain(panel),
+                button_idle: part(widgets.inactive.weak_bg_fill),
+                button_hover: part(widgets.hovered.weak_bg_fill),
+                button_icon: part(widgets.active.fg_stroke.color),
+                border_color: part(widgets.noninteractive.bg_stroke.color),
+                font_color: part(widgets.active.fg_stroke.color),
+            }
+        };
+        Some(ColorTheme {
+            active: colors(0.0),
+            inactive: colors(0.45),
+        })
     }
 
     /// The theme that has these colours.
@@ -310,6 +343,36 @@ mod tests {
     fn dark_and_light_are_egui_s_own() {
         assert_eq!(Theme::Dark.visuals(), Visuals::dark());
         assert_eq!(Theme::Light.visuals(), Visuals::light());
+    }
+
+    #[cfg(all(unix, not(target_os = "macos")))]
+    #[test]
+    fn the_title_bar_is_the_window_s_own_colour_in_the_themes_that_are_the_app_s_own() {
+        let bytes = |c: sctk_adwaita::theme::Color| {
+            let c = c.to_color_u8();
+            Color32::from_rgb(c.red(), c.green(), c.blue())
+        };
+        for theme in [Theme::Dim, Theme::Soft] {
+            let visuals = theme.visuals();
+            let bar = theme.title_bar(&visuals).expect("colours of its own");
+            for (state, colors, least) in
+                [("in use", bar.active, 4.5), ("behind", bar.inactive, 3.0)]
+            {
+                let name = theme.name();
+                assert_eq!(
+                    bytes(colors.headerbar),
+                    visuals.panel_fill,
+                    "{name}, {state}"
+                );
+                let title = contrast(bytes(colors.font_color), bytes(colors.headerbar));
+                assert!(title >= least, "title in {name}, {state}: {title:.1} to 1");
+                let icon = contrast(bytes(colors.button_icon), bytes(colors.button_idle));
+                assert!(icon >= least, "button in {name}, {state}: {icon:.1} to 1");
+            }
+        }
+        for theme in [Theme::Dark, Theme::Light] {
+            assert!(theme.title_bar(&theme.visuals()).is_none());
+        }
     }
 
     #[test]
