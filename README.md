@@ -169,7 +169,7 @@ the app has open, through its MCP server. Built in Rust with
   itself: the 🌐 only hands the address to your browser when you click it.
 - **For AI assistants (MCP)** — the 🔌 at the right of the status bar starts a
   [Model Context Protocol](https://modelcontextprotocol.io) server, so that an
-  AI assistant (Claude Code, Claude Desktop, VS Code, Cursor, QuickAI…) can
+  AI assistant (Claude Code, Claude Desktop, VS Code, Cursor, QuickAI, Jinson…) can
   read and query what the app has open — or any JSON file, out of sight — and
   use the six Tools; if you allow it (Edit), it also shows you its queries in
   the window and saves in the workspace, asking you first before anything is
