@@ -599,7 +599,7 @@ fn what_starts_the_bridge_names_it_and_holds_no_token() {
     };
     // Claude Desktop's entry, which QuickAI takes as it is (Paste the JSON of a server's
     // instructions): the program, no token.
-    for name in ["Claude Desktop", "QuickAI"] {
+    for name in ["Claude Desktop", "QuickAI", "Jinson"] {
         let text = app.mcp.configuration(name, Some(&bridge));
         assert!(!text.contains(&app.mcp.settings.token), "{name}: {text}");
         let entry: Value = serde_json::from_str(&text).unwrap();
@@ -622,7 +622,7 @@ fn what_starts_the_bridge_of_an_appimage_gives_it_mcp() {
         command: image.into(),
         args: vec!["mcp".to_owned()],
     };
-    for name in ["Claude Desktop", "QuickAI"] {
+    for name in ["Claude Desktop", "QuickAI", "Jinson"] {
         let entry: Value =
             serde_json::from_str(&app.mcp.configuration(name, Some(&bridge))).unwrap();
         assert_eq!(

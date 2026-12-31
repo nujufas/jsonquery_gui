@@ -450,6 +450,59 @@ pub static MCP_TOPICS: &[HelpTopic] = &[
                 ],
             },
             HelpLesson {
+                title: "Jinson",
+                summary: "Jinson is an assistant for your desktop that you talk or type to, with \
+                          the AI you choose. The *Jinson* button copies an entry that starts \
+                          `jsonquery-mcp`. In Jinson, open *Settings › Extensions*, choose *Add \
+                          an extension*, and fill in *Name*, *Program* (what follows `command`, \
+                          without the quotes) and *Arguments* (what `args` holds, a line each; \
+                          nothing for `[]`). Leave *Jinson may start it* on and press *Keep*.",
+                links: &[HelpLink {
+                    text: "Get Jinson: jinson.everybodyai.dev",
+                    url: "https://jinson.everybodyai.dev",
+                }],
+                snippets: &[
+                    Snippet {
+                        caption: "Name",
+                        text: "jsonquery",
+                    },
+                    Snippet {
+                        caption: "Then ask, aloud or typed",
+                        text: "In JsonQuery, which product do customers send back most, and how \
+                               often?",
+                    },
+                ],
+                pictures: &[
+                    Picture {
+                        name: "jinson-config",
+                        png: include_bytes!("../../../../assets/help/jinson-config.png"),
+                        caption: "In Jinson's Extensions: JsonQuery filled in, before Keep. Its \
+                                  args were empty, so Arguments is too (the grey text is only a \
+                                  hint).",
+                    },
+                    Picture {
+                        name: "jinson-chat",
+                        png: include_bytes!("../../../../assets/help/jinson-chat.png"),
+                        caption: "Jinson answers from the orders open in JsonQuery (a made-up \
+                                  shop's), then, with Edit allowed, puts its query in \
+                                  JsonQuery's query box and runs it.",
+                    },
+                ],
+                tips: &[
+                    "Name JsonQuery in the question, so that Jinson knows where to look.",
+                    "On Windows, the entry has every `\\` of the path twice: write it once.",
+                    "Claude through Claude Code can use JsonQuery at once. For another AI, \
+                     switch on *Use Jinson's tools* on Jinson's *AI* page.",
+                    "Your speech becomes text on your own computer. The text, and what \
+                     JsonQuery's tools answer, goes to the AI you chose; a service may cost you \
+                     money.",
+                    "Jinson is an early version (alpha), free for personal use, for Linux, \
+                     Windows and macOS (the last two only partly tested). It lets an AI act on \
+                     your computer, and AIs get things wrong: read its disclaimer first, and \
+                     allow only what you need.",
+                ],
+            },
+            HelpLesson {
                 title: "Other assistants",
                 summary: "The *JSON* button copies an `mcpServers` entry of type `http`, with \
                           the address and the token: for a project's `.mcp.json` (Claude Code), \
@@ -634,7 +687,9 @@ mod tests {
                     "vscode-config",
                     "vscode-chat",
                     "quickai-config",
-                    "quickai-chat"
+                    "quickai-chat",
+                    "jinson-config",
+                    "jinson-chat"
                 ]
             );
         }
@@ -678,5 +733,21 @@ mod tests {
             panic!("one link, to where QuickAI is got")
         };
         assert_eq!(link.url, "https://quickai.everybodyai.dev");
+    }
+
+    #[cfg(feature = "mcp")]
+    #[test]
+    fn jinson_is_got_from_its_own_site_and_given_the_servers_name() {
+        let jinson = MCP_TOPICS
+            .iter()
+            .find(|t| t.title == "Add it to an assistant")
+            .and_then(|t| t.lessons.iter().find(|l| l.title == "Jinson"))
+            .expect("a lesson on Jinson, with the other assistants");
+        // (jinson.dev is somebody else's.)
+        let [link] = jinson.links else {
+            panic!("one link, to where Jinson is got")
+        };
+        assert_eq!(link.url, "https://jinson.everybodyai.dev");
+        assert_eq!(jinson.snippets[0].text, "jsonquery");
     }
 }

@@ -118,6 +118,29 @@ fn the_mcp_tab_says_how_to_start_the_server_and_what_quickai_needs() {
     assert_eq!(h.app.tutorial.pictures_made(), 2);
 }
 
+#[cfg(feature = "mcp")]
+#[test]
+fn jinson_has_a_page_with_the_other_assistants() {
+    let mut h = Harness::new();
+    help_tab(&mut h, "AI assistants");
+    press_on_top(&mut h, "Add it to an assistant");
+    press_on_top(&mut h, "Jinson");
+    h.settle();
+    press_on_top(&mut h, "Get Jinson: jinson.everybodyai.dev");
+    h.settle();
+    assert_eq!(
+        h.opened.last().map(String::as_str),
+        Some("https://jinson.everybodyai.dev")
+    );
+    assert!(is_drawn_containing(&h, "Settings › Extensions"));
+    let copies = h.pop_buttons("Copy");
+    h.click(copies[0].x, copies[0].y);
+    h.settle();
+    assert_eq!(h.copied.last().map(String::as_str), Some("jsonquery"));
+    // The form filled in, and the chat.
+    assert_eq!(h.app.tutorial.pictures_made(), 2);
+}
+
 /// The status bar's icon for the server, as the tutorial draws it (the plug; its "AI"
 /// beside it), where it is drawn.
 #[cfg(feature = "mcp")]

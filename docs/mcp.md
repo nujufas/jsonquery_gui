@@ -35,11 +35,12 @@ The panel's **Add to** buttons copy what adds the server to one:
 | Claude Desktop | An `mcpServers` entry that starts `jsonquery-mcp` | `claude_desktop_config.json` |
 | VS Code | A `servers` entry of type `http` | VS Code's `mcp.json` (of the user or of a folder) |
 | QuickAI | The same `mcpServers` entry | QuickAI's **MCP servers**: *Paste the JSON of a server's instructions* ([quickai.everybodyai.dev](https://quickai.everybodyai.dev)) |
+| Jinson | The same `mcpServers` entry | Jinson's **Settings › Extensions › Add an extension** ([jinson.everybodyai.dev](https://jinson.everybodyai.dev)); see [below](#jinson) |
 | JSON | An `mcpServers` entry of type `http` | A project's `.mcp.json` (Claude Code), Cursor's `mcp.json`, and other assistants |
 
 What an assistant connects with over HTTP carries the token: keep it to yourself.
 
-Claude Desktop and QuickAI start their servers themselves and
+Claude Desktop, QuickAI and Jinson start their servers themselves and
 talk to them over stdin and stdout. For them JsonQuery has **jsonquery-mcp** beside the app: it
 answers the handshake and the list of tools itself, and takes each call to the app that is running,
 with the address and token it reads from `mcp.json` (so what they are given holds no token). The
@@ -63,7 +64,7 @@ build of the app alone (`cargo build -p jsonquery_gui`) has none either. The pan
 it under the buttons: **Download** opens this version's download of it on GitHub,
 `jsonquery-mcp-<version>-windows-x86_64.zip`, and **Install…** takes that zip as it is (or the program
 itself). JsonQuery checks that it is `jsonquery-mcp`, and puts it beside `mcp.json`, in `.jsonquery` of
-your home; the Claude Desktop and QuickAI buttons, greyed out until then, copy that path.
+your home; the Claude Desktop, QuickAI and Jinson buttons, greyed out until then, copy that path.
 
 The program answers the list of tools itself, from its own version, so it should be the app's: when
 JsonQuery is updated, the row shows the copy's version in the warning colour, and so does the plug in
@@ -106,6 +107,32 @@ before the first question, and an answer up to 6K more with **Answers** at 24 KB
 context, choose Answers of 8 KB in the panel.
 
 ![JsonQuery with a query in its box, and QuickAI's chat beside it: Qwen3.5-9B answers from the open document, then, with Edit allowed, puts its query in JsonQuery's query box and runs it](images/mcp-quickai-chat.png)
+
+### Jinson
+
+[Jinson](https://jinson.everybodyai.dev) is an assistant for your desktop that you talk or type to,
+with the AI you choose. It is an early version (alpha), free for personal use.
+
+It starts `jsonquery-mcp` itself, so press the **Jinson** button and take what Jinson needs
+from the entry it copies. In Jinson, open **Settings › Extensions**, choose **Add an extension**, and
+fill in:
+
+| Field | What goes in it |
+|---|---|
+| Name | `jsonquery` |
+| Program | What follows `command` in the entry, without the quotes (on Windows, with each `\\` written once) |
+| Arguments, a line each | What `args` holds; nothing for `[]` |
+
+Leave **Jinson may start it** on and press **Keep**. Claude through Claude Code can then use
+JsonQuery at once; for another AI, switch on **Use Jinson's tools** on Jinson's **AI** page.
+
+![Jinson's Add an extension with JsonQuery filled in: the name jsonquery, and the path of jsonquery-mcp as its program](images/mcp-jinson-config.png)
+
+Keep JsonQuery open with its server started, and ask, for example: *In JsonQuery, which product do
+customers send back most, and how often?* With **Edit** allowed, *Show me those orders in JsonQuery*
+puts its query in the window. What JsonQuery's tools answer goes to the AI you chose in Jinson.
+
+![Jinson answers from the orders open in JsonQuery, then puts its query in JsonQuery's query box and runs it: 26 results](images/mcp-jinson-chat.png)
 
 ## What the assistant may do
 

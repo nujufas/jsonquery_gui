@@ -149,6 +149,11 @@ const CLIENTS: [&[Client]; 2] = [
             starts_bridge: true,
         },
         Client {
+            name: "Jinson",
+            tip: "Copy the entry for Jinson: Settings, Extensions, Add an extension\nJinson: jinson.everybodyai.dev",
+            starts_bridge: true,
+        },
+        Client {
             name: "JSON",
             tip: "Copy an mcpServers entry: .mcp.json, Cursor and others\nIt holds the token: keep it to yourself",
             starts_bridge: false,
@@ -698,7 +703,7 @@ impl Link {
             }
             (None, _) => {
                 ui.weak("jsonquery-mcp")
-                    .on_hover_text("jsonquery-mcp — for Claude Desktop and QuickAI\nDownload it, then Install… the zip");
+                    .on_hover_text("jsonquery-mcp — for Claude Desktop, QuickAI and Jinson\nDownload it, then Install… the zip");
             }
         }
         ui.hyperlink_to("Download", bridge::download_url()).on_hover_text(format!(
@@ -739,8 +744,8 @@ impl Link {
         );
         match name {
             // QuickAI takes the entry as a server's read-me gives it for Claude Desktop
-            // ("Paste the JSON of a server's instructions").
-            "Claude Desktop" | "QuickAI" => pretty(&serde_json::json!({
+            // ("Paste the JSON of a server's instructions"), and Jinson has its fields from it.
+            "Claude Desktop" | "QuickAI" | "Jinson" => pretty(&serde_json::json!({
                 "mcpServers": {SERVER_NAME: {"command": command, "args": args}}
             })),
             "Claude Code" => format!(
