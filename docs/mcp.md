@@ -27,7 +27,8 @@ server on or not (its tooltip says which). The port can be changed in the panel 
 
 ## Adding it to an assistant
 
-The panel's **Add to** buttons copy what adds the server to one:
+The panel's **Add to** buttons copy what adds the server to one (the small ⓘ in QuickAI and Jinson opens its site,
+and the one in JSON this page):
 
 | Button | What it copies | Where it goes |
 |---|---|---|

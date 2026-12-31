@@ -5655,6 +5655,57 @@ fn text_rect(h: &Harness, wanted: &str) -> Option<egui::Rect> {
         .map(|(_, rect)| rect)
 }
 
+// The small ⓘ inside QuickAI, Jinson and JSON is a button of its own.
+#[cfg(feature = "mcp")]
+#[test]
+fn the_i_in_an_add_to_button_opens_the_assistants_page_and_the_rest_of_it_copies() {
+    let mut h = Harness::new();
+    let plug = h.app.mcp.button_rect().expect("the MCP button");
+    h.click(plug.center().x, plug.center().y);
+    h.settle();
+    // The assistants of the first row have none.
+    let first_row = text_rect(&h, "Claude Code").expect("the Claude Code button");
+    assert!(
+        h.pop_buttons("ℹ")
+            .iter()
+            .all(|at| (at.y - first_row.center().y).abs() > 6.0),
+        "no ⓘ beside Claude Code, Claude Desktop and VS Code"
+    );
+    for (name, page) in [
+        ("QuickAI", "https://quickai.everybodyai.dev"),
+        ("Jinson", "https://jinson.everybodyai.dev"),
+        (
+            "JSON",
+            "https://github.com/nujufas/jsonquery_gui/blob/master/docs/mcp.md",
+        ),
+    ] {
+        let label = text_rect(&h, name).unwrap_or_else(|| panic!("the {name} button"));
+        // Its own ⓘ: the first right of its name, on its line.
+        let info = h
+            .pop_buttons("ℹ")
+            .into_iter()
+            .filter(|at| (at.y - label.center().y).abs() < 6.0 && at.x > label.max.x)
+            .min_by(|a, b| a.x.total_cmp(&b.x))
+            .unwrap_or_else(|| panic!("the ⓘ in {name}"));
+        assert!(info.x - label.max.x < 16.0, "in the button: {name}");
+
+        let (opened, copied) = (h.opened.len(), h.copied.len());
+        h.click(info.x, info.y);
+        h.settle();
+        assert_eq!(h.opened[opened..], [page.to_owned()], "{name}");
+        assert_eq!(h.copied.len(), copied, "{name}: the ⓘ copies nothing");
+
+        h.click(label.center().x, label.center().y);
+        h.settle();
+        assert_eq!(h.opened.len(), opened + 1, "{name}: its name opens nothing");
+        // (QuickAI and Jinson need jsonquery-mcp, which is not beside a test's binary: they are
+        // greyed out here, and their ⓘ works all the same.)
+        let more = usize::from(name == "JSON");
+        assert_eq!(h.copied.len(), copied + more, "{name}: its name copies");
+        assert!(h.text_pos("MCP server").is_some(), "the panel stays");
+    }
+}
+
 // The 🔌 of the MCP server is beside the ⚙, at its left, whatever else the status bar
 // holds: the 🗗 of the docked Tools and the ⚠ of a Wayland desktop are further left.
 #[cfg(feature = "mcp")]

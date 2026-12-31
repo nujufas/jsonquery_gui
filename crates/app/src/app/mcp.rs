@@ -120,7 +120,19 @@ struct Client {
     /// It starts `jsonquery-mcp` itself, and talks to it over stdin and stdout (the
     /// program reads the token from `mcp.json`: what is copied holds none).
     starts_bridge: bool,
+    /// What the ⓘ in the button opens, if it has one.
+    link: Option<Page>,
 }
+
+/// A page the ⓘ in an "Add to" button opens, and what it says of it.
+struct Page {
+    url: &'static str,
+    tip: &'static str,
+}
+
+/// The ⓘ in an "Add to" button: the size of its letter, and the room it has.
+const INFO_TEXT: f32 = 11.0;
+const INFO_ROOM: egui::Vec2 = egui::vec2(11.0, 12.0);
 
 /// The panel's "Add to" buttons, a row of them to a line: what each copies is
 /// [`Link::configuration`]'s.
@@ -130,36 +142,86 @@ const CLIENTS: [&[Client]; 2] = [
             name: "Claude Code",
             tip: "Copy the command that adds it to Claude Code\nIt holds the token: keep it to yourself",
             starts_bridge: false,
+            link: None,
         },
         Client {
             name: "Claude Desktop",
             tip: "Copy the entry for claude_desktop_config.json",
             starts_bridge: true,
+            link: None,
         },
         Client {
             name: "VS Code",
             tip: "Copy the entry for VS Code's mcp.json\nIt holds the token: keep it to yourself",
             starts_bridge: false,
+            link: None,
         },
     ],
     &[
         Client {
             name: "QuickAI",
-            tip: "Copy the entry to paste in QuickAI's MCP servers\nQuickAI: quickai.everybodyai.dev",
+            tip: "Copy the entry to paste in QuickAI's MCP servers",
             starts_bridge: true,
+            link: Some(Page {
+                url: "https://quickai.everybodyai.dev",
+                tip: "QuickAI's site\nquickai.everybodyai.dev",
+            }),
         },
         Client {
             name: "Jinson",
-            tip: "Copy the entry for Jinson: Settings, Extensions, Add an extension\nJinson: jinson.everybodyai.dev",
+            tip: "Copy the entry for Jinson: Settings, Extensions, Add an extension",
             starts_bridge: true,
+            link: Some(Page {
+                url: "https://jinson.everybodyai.dev",
+                tip: "Jinson's site\njinson.everybodyai.dev",
+            }),
         },
         Client {
             name: "JSON",
             tip: "Copy an mcpServers entry: .mcp.json, Cursor and others\nIt holds the token: keep it to yourself",
             starts_bridge: false,
+            link: Some(Page {
+                url: "https://github.com/nujufas/jsonquery_gui/blob/master/docs/mcp.md",
+                tip: "JsonQuery's guide to its MCP server\ngithub.com/nujufas/jsonquery_gui/blob/master/docs/mcp.md",
+            }),
         },
     ],
 ];
+
+/// The ⓘ at the right end of an "Add to" button, in `icon` of the button's `whole`: a click on
+/// it opens the assistant's page, and is not one on the button, which copies. It works in a
+/// button that is greyed out too.
+fn info_link(
+    ui: &egui::Ui,
+    id: egui::Id,
+    icon: egui::Rect,
+    whole: egui::Rect,
+    page: &Page,
+) -> egui::Response {
+    // To the button's edges, so that a click just beside the small circle is one on it.
+    let area = egui::Rect::from_min_max(egui::pos2(icon.min.x - 2.0, whole.min.y), whole.max);
+    let info = ui
+        .interact(area, id, egui::Sense::click())
+        .on_hover_cursor(egui::CursorIcon::PointingHand)
+        .on_hover_text(page.tip);
+    info.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Link, true, page.tip));
+    let color = if info.hovered() || info.has_focus() {
+        ui.visuals().hyperlink_color
+    } else {
+        ui.visuals().text_color().gamma_multiply(0.75)
+    };
+    ui.painter().text(
+        icon.center(),
+        egui::Align2::CENTER_CENTER,
+        "ℹ",
+        egui::FontId::proportional(INFO_TEXT),
+        color,
+    );
+    if info.clicked() {
+        ui.ctx().open_url(egui::OpenUrl::new_tab(page.url));
+    }
+    info
+}
 
 /// The server, as the app holds it.
 #[derive(Default)]
@@ -513,8 +575,27 @@ impl Link {
                     ui.horizontal(|ui| {
                         for client in *clients {
                             let usable = !client.starts_bridge || bridge.is_some();
-                            let button = ui.add_enabled(usable, egui::Button::new(client.name).small());
-                            let button = if usable {
+                            let info = ui.id().with(("info", client.name));
+                            let mut label = egui::Atoms::new(client.name);
+                            if client.link.is_some() {
+                                label.push_right(egui::Atom::custom(info, INFO_ROOM));
+                            }
+                            let shown = ui
+                                .add_enabled_ui(usable, |ui| {
+                                    egui::Button::new(label).small().atom_ui(ui)
+                                })
+                                .inner;
+                            let icon = shown.rect(info);
+                            let button = shown.response;
+                            // (The ⓘ has a tooltip of its own.)
+                            let on_info = client.link.as_ref().zip(icon).is_some_and(
+                                |(page, icon)| {
+                                    info_link(ui, info, icon, button.rect, page).hovered()
+                                },
+                            );
+                            let button = if on_info {
+                                button
+                            } else if usable {
                                 button.on_hover_text(client.tip)
                             } else {
                                 button.on_disabled_hover_text(format!(
