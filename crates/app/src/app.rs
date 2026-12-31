@@ -541,6 +541,7 @@ impl App {
         // which would make what the theme button does first a surprise): the
         // one the user left, and dark the first time.
         settings.interface.theme.apply(egui_ctx);
+        egui_ctx.add_plugin(crate::typing_first::TypingFirst::default());
         let mut query_suggest = QuerySuggest::default();
         query_suggest.set_enabled(settings.interface.autocomplete);
 

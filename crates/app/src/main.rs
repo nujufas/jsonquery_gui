@@ -21,6 +21,7 @@ mod theme;
 mod tools;
 mod tree_view;
 mod tutorial;
+mod typing_first;
 mod worker;
 mod workspace;
 mod workspace_pane;

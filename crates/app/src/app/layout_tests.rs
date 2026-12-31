@@ -9765,3 +9765,63 @@ fn the_result_of_a_tool_is_shown_with_its_long_lines_wrapped() {
         "the long line is broken at the width of the pane: {rect:?}"
     );
 }
+
+/// One frame that has all of this typed in it, with `key` pressed at the end: what a
+/// window that was busy for a moment is given.
+fn typed_at_once(h: &mut Harness, text: &str, key: egui::Key) {
+    let mut events: Vec<_> = text
+        .chars()
+        .map(|c| egui::Event::Text(c.to_string()))
+        .collect();
+    events.extend([true, false].map(|pressed| egui::Event::Key {
+        key,
+        physical_key: Some(key),
+        pressed,
+        repeat: false,
+        modifiers: egui::Modifiers::NONE,
+    }));
+    h.frame_with(events);
+    h.settle();
+}
+
+#[test]
+fn a_query_typed_while_the_window_was_busy_is_kept_when_escape_follows() {
+    for suggestions in [false, true] {
+        let mut h = Harness::new();
+        h.app.query_suggest.set_enabled(suggestions);
+        h.click(300.0, 80.0);
+        h.type_text(".[0");
+        h.settle();
+        typed_at_once(&mut h, "].name", egui::Key::Escape);
+        assert_eq!(h.app.query_text, ".[0].name", "suggestions: {suggestions}");
+    }
+}
+
+#[test]
+fn a_query_typed_while_the_window_was_busy_leaves_the_box_on_escape_all_the_same() {
+    let mut h = Harness::new();
+    h.app.query_suggest.set_enabled(false);
+    h.click(300.0, 80.0);
+    typed_at_once(&mut h, ".a", egui::Key::Escape);
+    assert_eq!(h.ctx.memory(|m| m.focused()), None);
+    h.type_text("b");
+    h.settle();
+    assert_eq!(h.app.query_text, ".a");
+}
+
+#[test]
+fn what_is_typed_in_a_one_line_box_is_kept_when_a_key_that_leaves_it_follows_at_once() {
+    let find = egui::Id::new("search_find_field");
+    for key in [egui::Key::Tab, egui::Key::Escape] {
+        let mut h = Harness::new();
+        h.app.show_search_dialog = true;
+        h.app.focus_search_field = true;
+        h.settle();
+        assert_eq!(h.ctx.memory(|m| m.focused()), Some(find));
+        typed_at_once(&mut h, "needle", key);
+        assert_eq!(h.app.search_input, "needle", "{key:?}");
+        assert_ne!(h.ctx.memory(|m| m.focused()), Some(find), "{key:?}");
+        // Escape closes the dialog as well, as it does when it comes alone.
+        assert_eq!(h.app.show_search_dialog, key == egui::Key::Tab, "{key:?}");
+    }
+}
