@@ -51,7 +51,7 @@ What their buttons copy starts it the way JsonQuery was installed:
 
 | Installed from | What starts `jsonquery-mcp` |
 |---|---|
-| A tar.gz or a zip, the AUR, Scoop, winget, Chocolatey | its path, beside the app |
+| A tar.gz or a zip, the AUR, Scoop, Chocolatey | its path, beside the app |
 | Homebrew | `…/bin/jsonquery-mcp`, Homebrew's link to it, which an upgrade does not move |
 | An AppImage | the AppImage itself, with `mcp` first: it then starts the program inside |
 | The Snap Store | `/snap/bin/jsonquery-gui.jsonquery-mcp`, the snap's command for it |

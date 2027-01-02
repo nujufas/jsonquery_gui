@@ -1,10 +1,10 @@
 # Privacy policy: jsonquery gui
 
-_Last updated: 2026-12-26_
+_Last updated: 2027-01-01_
 
 jsonquery gui ("the app") is a desktop program for browsing and querying JSON files on your own
 computer. This policy covers the app however you install it: the Microsoft Store, GitHub Releases,
-winget, Scoop, Chocolatey, Snap or Homebrew.
+Scoop, Chocolatey, Snap or Homebrew.
 
 ## In short
 
@@ -106,13 +106,6 @@ and use of apps under [Microsoft's privacy statement](https://privacy.microsoft.
 The developer can see the aggregate reports the Store provides (for example install counts, and crash
 reports from people who chose to share diagnostic data with Microsoft). These do not identify you.
 
-### winget
-
-The `winget` client itself (not this app, and not the Microsoft Store) is instrumented to send usage
-and diagnostic data to Microsoft, governed by the same Windows diagnostic-data setting as the Store —
-see [winget's own privacy statement](https://github.com/microsoft/winget-cli/blob/master/PRIVACY.md).
-The developer doesn't receive any per-package data from this.
-
 ### Snap Store
 
 If you install the app from the Snap Store, `snapd` periodically checks for and installs updates on
@@ -139,7 +132,7 @@ dashboard the developer can see.
 
 ### Others
 
-GitHub Releases (the direct tarball/AppImage download, and what winget and Scoop both fetch from),
+GitHub Releases (the direct tarball/AppImage download, and what Scoop fetches from),
 Scoop, and the AUR add no telemetry of their own beyond what's already covered above — a GitHub
 release page shows public per-file download counts, visible to anyone, not just the developer.
 
